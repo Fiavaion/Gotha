@@ -25,7 +25,8 @@ class SolveFacts(NamedTuple):
 
 
 def has_solve(take: Take) -> bool:
-    return (take.solve_dir / BODY_ARRAYS).is_file()
+    """Both files: the solver writes the record last, so arrays without it are from a solve that was cut short."""
+    return (take.solve_dir / BODY_ARRAYS).is_file() and (take.solve_dir / BODY_RECORD).is_file()
 
 
 def load_animation(take: Take) -> SkeletonAnimation:

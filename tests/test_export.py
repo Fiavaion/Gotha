@@ -133,6 +133,14 @@ def test_a_take_without_a_solve_cannot_be_exported(tmp_path, metahuman):
     assert error.value.code == "solve_missing"
 
 
+def test_a_solve_that_was_cut_short_cannot_be_exported(tmp_path, metahuman):
+    take = _take(tmp_path / "t", Fraction(30), walk(2))
+    (take.solve_dir / "body.json").unlink()  # the solver writes the record last
+    with pytest.raises(GothaError) as error:
+        export_take(take, metahuman)
+    assert error.value.code == "solve_missing"
+
+
 def test_damaged_solve_data_is_refused(tmp_path, metahuman):
     take = _take(tmp_path / "t", Fraction(30), walk(2))
     np.savez(take.solve_dir / "body.npz", joint_rotations=np.zeros((2, 10, 4)), joint_positions=np.zeros((2, 10, 3)))

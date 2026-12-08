@@ -139,13 +139,14 @@ def stack(poses: list[Pose]) -> tuple[np.ndarray, np.ndarray]:
 
 def write_body(path, poses: list[Pose], rest: Pose | None = None) -> None:
     """The arrays of `solve/body.npz` that the export reads, for a performer whose rest pose is `rest`
-    (by default the neutral zero pose)."""
+    (by default the neutral zero pose), and beside it the `body.json` that marks the solve as complete."""
     rotations, positions = stack(poses)
     rest_rotations, rest_positions = rest or zero_pose()
     np.savez(
         path, joint_rotations=rotations, joint_positions=positions,
         rest_joint_rotations=rest_rotations.astype(np.float32), rest_joint_positions=rest_positions.astype(np.float32),
     )
+    Path(path).with_suffix(".json").write_text("{}", encoding="utf-8")
 
 
 # Synthetic targets. A spec row is (bone, parent, point, tip): the point is an MHR joint, or

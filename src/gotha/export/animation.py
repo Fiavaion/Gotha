@@ -17,6 +17,7 @@ from gotha.retarget import METAHUMAN, TargetSkeleton, retarget
 from gotha.take import Take
 
 BODY_FILE = "body.npz"
+RECORD_FILE = "body.json"  # the solver writes it last, so a solve without it was cut short
 
 
 def unreal_frame_rate(rate: Fraction) -> Fraction:
@@ -77,6 +78,8 @@ def export_take(take: Take, skeleton: TargetSkeleton, progress: Callable[[float]
         raise GothaError("solve_missing", f"The take in {take.folder} has no video, so it has no solve.")
     if not take.name or Path(take.name).name != take.name:
         raise GothaError("take_invalid", f"The take name {take.name!r} cannot be used as a file name.")
+    if not (take.solve_dir / RECORD_FILE).is_file():
+        raise GothaError("solve_missing", f"The take has not been solved: {take.solve_dir / RECORD_FILE} does not exist.")
     rotations, positions, rest_rotations, rest_positions = load_body(take.solve_dir / BODY_FILE)
     if progress:
         progress(0.1)

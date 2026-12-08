@@ -193,6 +193,13 @@ def test_one_stage_can_be_run_again_from_the_menu(qtbot, window, exported_take, 
     assert window.status_label.text() == f"Exported {exported_take.export_dir / 'saved.fbx'}"
 
 
+def test_a_solve_that_was_cut_short_is_not_a_solve(window, solved_take):
+    (solved_take.solve_dir / "body.json").unlink()  # the solver writes the record last
+    window.open_take(solved_take.folder)
+    assert window.solve_action.isEnabled() and not window.export_action.isEnabled()
+    assert window.summary_label.text() == ""
+
+
 def test_the_solve_summary_comes_from_the_record(window, solved_take):
     record = {"metrics": {"frames_solved": 1234, "elapsed_seconds": 59.6, "max_memory_reserved": 8 * 1024**3 + 512 * 1024**2}}
     (solved_take.solve_dir / "body.json").write_text(json.dumps(record), encoding="utf-8")
