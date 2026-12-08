@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 
 from gotha.appdata import data_dir
 from gotha.errors import GothaError
+from gotha.files import write_atomic
 
 _MANIFEST = Path(__file__).with_name("manifest.json")
 _ACCEPTED_FILE = "accepted.json"
@@ -172,9 +173,7 @@ def _hf_token(explicit: str | None) -> str | None:
 
 
 def _write_json(path: Path, data: object) -> None:
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(temp, path)
+    write_atomic(path, lambda temp: temp.write_text(json.dumps(data, indent=2), encoding="utf-8"))
 
 
 class ModelStore:
@@ -215,15 +214,29 @@ class ModelStore:
         return located
 
     def verified_path(self, model_id: str, file: str) -> Path:
-        """Like `path`, after checking the stored file or folder against its pinned hash, for code and pickles."""
+        """Like `path`, after checking the stored file or folder against its pinned hash, for code and pickles.
+
+        A damaged copy in this store's own folder is removed, so the next fetch downloads it again. A damaged
+        copy in the shared folder is left alone: that folder is read-only to the app."""
         model_file = self.model(model_id).file(file)
         located = self.path(model_id, file)
-        if _stored_hash_of(located, model_file) != model_file.stored_hash:
+        if _stored_hash_of(located, model_file) == model_file.stored_hash:
+            return located
+        if self.shared is not None and located == self.shared / model_id / model_file.path:
+            self._shared_verified.discard(located)
             raise GothaError(
                 "model_unsupported",
-                f"{located} does not match its pinned hash, so it was not used. Delete it, then run: gotha models fetch {model_id}",
+                f"The shared copy {located} does not match its pinned hash, so it was not used. The shared model folder is "
+                f"damaged: restore it, or run gotha models fetch {model_id} to download a copy of your own.",
             )
-        return located
+        if model_file.is_tree:
+            shutil.rmtree(located)
+        else:
+            located.unlink()
+        raise GothaError(
+            "model_unsupported",
+            f"{located} does not match its pinned hash, so it was removed. Run: gotha models fetch {model_id}",
+        )
 
     def sha256(self, model_id: str, file: str) -> str:
         """The SHA-256 the manifest pins for the stored file."""
@@ -355,7 +368,8 @@ class ModelStore:
                     if info.is_dir() or not info.filename.startswith(model_file.member):
                         continue
                     relative = PurePosixPath(info.filename[len(model_file.member):])
-                    if relative.is_absolute() or ".." in relative.parts or ":" in info.filename:
+                    # zipfile turns "\" into "/" on Windows only, so the raw name is checked
+                    if relative.is_absolute() or ".." in relative.parts or ":" in info.filename or "\\" in info.orig_filename:
                         raise GothaError("model_hash_mismatch", f"{model_file.url} holds an unsafe path: {info.filename}")
                     target = folder.joinpath(*relative.parts)
                     target.parent.mkdir(parents=True, exist_ok=True)

@@ -10,8 +10,10 @@ from gotha.errors import GothaError
 from gotha.ingest import import_video
 from gotha.keypoints import detect_keypoints
 from gotha.keypoints.detect import choose_performer
+from gotha.keypoints import detector as detector_module
+from gotha.keypoints import pose as pose_module
 from gotha.keypoints.detector import PersonDetector, letterbox_ratio
-from gotha.keypoints.pose import box_to_center_scale, crop_matrix, decode_simcc
+from gotha.keypoints.pose import PoseEstimator, box_to_center_scale, crop_matrix, decode_simcc
 from gotha.models import ModelStore
 from gotha.take import Take
 
@@ -78,6 +80,40 @@ def test_detector_maps_boxes_back_through_the_letterbox():
     assert seen["shape"] == (1, 3, 640, 640)
     assert np.allclose(seen["pad"], (114 - np.array([103.53, 116.28, 123.675])) / np.array([57.375, 57.12, 58.395]), atol=1e-4)
     assert seen["red"] == pytest.approx((200 - 123.675) / 58.395, abs=1e-3)  # RGB red 200 reaches the BGR-ordered model as channel 2
+
+
+@pytest.mark.parametrize(("wrapper", "module"), [(PersonDetector, detector_module), (PoseEstimator, pose_module)])
+def test_the_models_are_opened_only_after_their_pin_is_checked(wrapper, module, monkeypatch, tmp_path):
+    class Store:
+        def sha256(self, model_id, file):
+            return "a" * 64
+
+        def path(self, model_id, file):
+            raise AssertionError("opened without checking the pin")
+
+        def verified_path(self, model_id, file):
+            return tmp_path / model_id / file
+
+    class Meta:
+        name, shape = "input", [1, 3, 256, 192]
+
+    class Output:
+        shape = [1, 100, 5]
+
+    class Session:
+        def get_providers(self):
+            return ["CPUExecutionProvider"]
+
+        def get_inputs(self):
+            return [Meta()]
+
+        def get_outputs(self):
+            return [Output()]
+
+    opened = []
+    monkeypatch.setattr(module, "open_session", lambda path: opened.append(path) or Session())
+    wrapper(Store())
+    assert opened == [tmp_path / module.MODEL_ID / "end2end.onnx"]
 
 
 def test_performer_selection_keeps_the_same_person():

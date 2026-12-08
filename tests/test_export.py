@@ -9,7 +9,7 @@ from scipy.spatial.transform import Rotation
 from gotha.cli import main
 from gotha.errors import GothaError
 from gotha.export import export_take
-from gotha.export.animation import resample_times
+from gotha.export.animation import resample_times, unreal_frame_rate
 from gotha.export.fbx import KTIME_PER_SECOND, fbx_text, unreal_to_fbx_positions, unreal_to_fbx_quaternions
 from gotha.retarget import METAHUMAN_BONES
 from gotha.take import Take
@@ -108,6 +108,23 @@ def test_ntsc_takes_are_resampled_to_the_whole_rate_with_the_same_length(tmp_pat
     assert len(long) == 1802 and abs(len(long) / 30 - 1800 / NTSC) < 1 / 30
 
 
+@pytest.mark.parametrize(("rate", "whole"), [
+    (Fraction(24000, 1001), 24), (NTSC, 30), (Fraction(60000, 1001), 60), (Fraction(273, 10), 27),
+    (Fraction(24), 24), (Fraction(25), 25), (Fraction(30), 30), (Fraction(50), 50), (Fraction(60), 60),
+])
+def test_every_rate_goes_to_unreal_as_the_nearest_whole_rate(rate, whole):
+    assert unreal_frame_rate(rate) == whole
+
+
+def test_a_variable_rate_take_is_resampled_to_a_whole_rate_with_the_same_length(tmp_path, metahuman):
+    rate = Fraction(273, 10)  # a phone clip's average rate
+    take = _take(tmp_path / "t", rate, walk(273))
+    text = export_take(take, metahuman).read_text(encoding="utf-8")
+    assert _setting(text, "CustomFrameRate") == "27.0"
+    frames = len(_curves(text)[0][0])
+    assert abs(frames / 27 - 273 / rate) <= 0.5 / 27
+
+
 def test_a_take_without_a_solve_cannot_be_exported(tmp_path, metahuman):
     take = Take.create(tmp_path / "t", "t")
     take.frame_rate = Fraction(30)
@@ -149,7 +166,7 @@ def test_the_write_is_atomic(tmp_path, metahuman, monkeypatch):
     def fail(*args):
         raise OSError("disk full")
 
-    monkeypatch.setattr("gotha.export.fbx.os.replace", fail)
+    monkeypatch.setattr("gotha.files.os.replace", fail)
     with pytest.raises(OSError):
         export_take(take, metahuman)
     assert path.read_text(encoding="utf-8") == "previous export"

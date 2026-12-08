@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -83,7 +84,8 @@ def _fake_editor(dump):
     """Stands in for run_editor: writes `dump` where the job asks and remembers the job's folder."""
     seen = {}
 
-    def run(executable, arguments, log, timeout, env):
+    def run(executable, arguments, log, timeout, env, tick):
+        seen["tick"] = tick
         job = json.loads(Path(env["GOTHA_UNREAL_JOB"]).read_text(encoding="utf-8"))
         seen["folder"] = Path(env["GOTHA_UNREAL_JOB"]).parent
         seen["project"] = Path(arguments[0])
@@ -107,10 +109,22 @@ def test_the_first_time_the_skeleton_is_read_from_unreal_and_kept(tmp_path, data
     monkeypatch.setattr(metahuman_module, "find_engine", lambda: Engine(tmp_path, "5.8.4"))
     monkeypatch.setattr(metahuman_module, "run_editor", run)
     assert metahuman_skeleton().names == skeleton.names
-    assert seen["project"].suffix == ".uproject"
+    assert seen["project"].suffix == ".uproject" and seen["tick"] is None
     assert not seen["folder"].exists()  # the temporary project is removed
     cached = json.loads(cache_path().read_text(encoding="utf-8"))
     assert cached["engine_version"] == "5.8.4" and len(cached["bones"]) == 64
+
+
+def test_the_progress_callable_is_the_editor_tick_so_a_cancel_reaches_it(tmp_path, data_folder, monkeypatch):
+    skeleton = build_target(metahuman_spec())
+    run, seen = _fake_editor(lambda job: _dump(skeleton))
+    monkeypatch.setattr(metahuman_module, "find_engine", lambda: Engine(tmp_path, "5.8.4"))
+    monkeypatch.setattr(metahuman_module, "run_editor", run)
+    reported = []
+    metahuman_skeleton(reported.append)
+    count = len(reported)
+    seen["tick"]()
+    assert reported[count:] == [0.0]
 
 
 def test_a_bad_dump_is_unreal_failed_with_the_log(tmp_path, data_folder, monkeypatch):
@@ -130,12 +144,12 @@ def test_a_bad_dump_is_unreal_failed_with_the_log(tmp_path, data_folder, monkeyp
     assert not cache_path().exists()
 
 
-def test_an_editor_that_does_not_finish_is_stopped(tmp_path):
-    marker = tmp_path / "pid"
-    script = f"import os, time; open({str(marker)!r}, 'w').write(str(os.getpid())); time.sleep(120)"
-    with pytest.raises(GothaError) as error:
-        run_editor(Path(sys.executable), ["-c", script], tmp_path / "editor.log", timeout=5)
-    assert error.value.code == "unreal_failed"
+def _sleeper(marker: Path) -> list[str]:
+    """Arguments for a Python child that writes its process id to `marker`, then sleeps for two minutes."""
+    return ["-c", f"import os, time; open({str(marker)!r}, 'w').write(str(os.getpid())); time.sleep(120)"]
+
+
+def _assert_ended(marker: Path) -> None:
     pid = int(marker.read_text())
     if sys.platform == "win32":
         listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
@@ -143,3 +157,32 @@ def test_an_editor_that_does_not_finish_is_stopped(tmp_path):
     else:
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
+
+
+def test_an_editor_that_does_not_finish_is_stopped(tmp_path):
+    marker = tmp_path / "pid"
+    with pytest.raises(GothaError) as error:
+        run_editor(Path(sys.executable), _sleeper(marker), tmp_path / "editor.log", timeout=5)
+    assert error.value.code == "unreal_failed"
+    _assert_ended(marker)
+
+
+def test_a_tick_that_raises_stops_the_editor_and_passes_the_exception_on(tmp_path):
+    marker = tmp_path / "pid"
+    calls = []
+
+    class Cancelled(Exception):
+        pass
+
+    def tick():
+        calls.append(time.monotonic())
+        if len(calls) == 2:
+            while not marker.is_file():  # the child has started and recorded its id
+                time.sleep(0.05)
+            raise Cancelled
+
+    started = time.monotonic()
+    with pytest.raises(Cancelled):
+        run_editor(Path(sys.executable), _sleeper(marker), tmp_path / "editor.log", timeout=60, tick=tick)
+    assert len(calls) == 2 and time.monotonic() - started < 30
+    _assert_ended(marker)

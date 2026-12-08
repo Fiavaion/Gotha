@@ -52,7 +52,7 @@ from pathlib import Path
 
 from gotha.errors import GothaError
 from gotha.ingest.tools import locate, no_window
-from gotha.unreal.editor import VERSION, Engine, find_engine, log_tail, run_editor
+from gotha.unreal.editor import Engine, find_engine, log_tail, run_editor, write_project
 
 SCRIPT = Path(__file__).resolve().parent / "ue_baseline.py"
 WORK = "epic_baseline_work"
@@ -65,18 +65,6 @@ GPU_POLL_S = 2.0
 def asset_name(clip: Path) -> str:
     """The clip's file name as an Unreal asset name: letters, digits and underscores only."""
     return re.sub(r"[^A-Za-z0-9_]", "_", clip.stem) or "clip"
-
-
-def write_project(folder: Path) -> Path:
-    """A content-only project with the plugins the tracker needs; returns its .uproject."""
-    folder.mkdir(parents=True, exist_ok=True)
-    project = folder / "EpicBaseline.uproject"
-    project.write_text(json.dumps({
-        "FileVersion": 3,
-        "EngineAssociation": f"{VERSION[0]}.{VERSION[1]}",
-        "Plugins": [{"Name": name, "Enabled": True} for name in PLUGINS],
-    }, indent=2), encoding="utf-8")
-    return project
 
 
 def arguments(project: Path) -> list[str]:
@@ -154,7 +142,7 @@ def baseline(clip: Path, out: Path, body_height_cm: float | None, keep_work: boo
     work = out / WORK
     shutil.rmtree(work, ignore_errors=True)
     (out / "summary.json").unlink(missing_ok=True)
-    project = write_project(work)
+    project = write_project(work, PLUGINS)
     log = work / "unreal.log"
     gpu = GpuPeak()
     gpu.start()

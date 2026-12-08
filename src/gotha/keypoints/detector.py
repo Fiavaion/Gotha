@@ -26,7 +26,7 @@ class PersonDetector:
     def __init__(self, store: ModelStore) -> None:
         self.model_id = MODEL_ID
         self.sha256 = store.sha256(MODEL_ID, _FILE)
-        self._session = open_session(store.path(MODEL_ID, _FILE))
+        self._session = open_session(store.verified_path(MODEL_ID, _FILE))
         self.provider = self._session.get_providers()[0]
         (input_meta,) = self._session.get_inputs()
         self._input_name = input_meta.name

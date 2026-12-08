@@ -27,7 +27,7 @@ def test_asset_name_keeps_only_letters_digits_underscores(file, name):
 
 
 def test_project_enables_the_tracker_plugins(tmp_path):
-    project = run.write_project(tmp_path / "work")
+    project = run.write_project(tmp_path / "work", run.PLUGINS)
     content = json.loads(project.read_text(encoding="utf-8"))
     assert project.suffix == ".uproject"
     assert content["EngineAssociation"] == "5.8"

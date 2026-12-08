@@ -134,12 +134,17 @@ def test_a_folder_member_is_extracted_and_verified(code_store, server):
     assert sorted(p.name for p in (code_store.root / "code").iterdir()) == ["pkg"]
 
 
-def test_a_tampered_file_in_an_installed_tree_is_rejected(code_store):
+def test_a_tampered_file_in_an_installed_tree_is_removed_and_fetched_again(code_store, server):
     code_store.fetch("code")
     (code_store.root / "code" / "pkg" / "sub" / "mod.py").write_bytes(b"import os\n")
     with pytest.raises(GothaError) as error:
         code_store.verified_path("code", "pkg")
-    assert error.value.code == "model_unsupported"
+    assert error.value.code == "model_unsupported" and "removed" in error.value.message
+    assert not (code_store.root / "code" / "pkg").exists() and not code_store.is_installed("code")
+    requests = len(server.state["headers"])
+    code_store.fetch("code")
+    assert len(server.state["headers"]) == requests + 1
+    assert (code_store.verified_path("code", "pkg") / "sub" / "mod.py").read_bytes() == CODE["pkg/sub/mod.py"]
 
 
 def test_an_added_file_in_an_installed_tree_is_rejected(code_store):
@@ -163,6 +168,38 @@ def test_an_archive_whose_tree_differs_is_not_installed(tmp_path, server):
         store.fetch("code")
     assert error.value.code == "model_hash_mismatch"
     assert not (store.root / "code").exists()
+
+
+def test_a_backslash_in_an_archive_member_name_is_refused(tmp_path, server):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        info = zipfile.ZipInfo("placeholder")
+        info.filename = "repo-abc/pkg/sub\mod.py"  # set after construction, which would turn "\" into "/" on Windows
+        archive.writestr(info, CODE["pkg/sub/mod.py"])
+    data = buffer.getvalue()
+    server.state["files"]["/code.zip"] = data
+    entry = {
+        "url": f"{server.base}/code.zip", "sha256": _sha(data), "size": len(data),
+        "member": "repo-abc/pkg/", "tree_sha256": _expected_tree(tmp_path), "path": "pkg",
+    }
+    store = ModelStore(tmp_path / "models", manifest=_manifest(tmp_path, [_model("code", [entry])]))
+    store.accept_licence("code")
+    with pytest.raises(GothaError) as error:
+        store.fetch("code")
+    assert error.value.code == "model_hash_mismatch" and "unsafe path" in error.value.message
+    assert not (store.root / "code").exists()
+
+
+def test_a_damaged_shared_tree_is_reported_and_left_in_place(code_store, tmp_path):
+    code_store.fetch("code")
+    shared = ModelStore(tmp_path / "empty", shared=code_store.root, manifest=tmp_path / "manifest.json")
+    assert shared.verified_path("code", "pkg") == code_store.root / "code" / "pkg"
+    (code_store.root / "code" / "pkg" / "data.txt").write_bytes(b"y")
+    with pytest.raises(GothaError) as error:
+        shared.verified_path("code", "pkg")
+    assert error.value.code == "model_unsupported" and "shared" in error.value.message
+    assert (code_store.root / "code" / "pkg" / "data.txt").read_bytes() == b"y"
+    assert not shared.is_installed("code")
 
 
 def test_a_shared_tree_is_used_only_when_its_hash_matches(code_store, tmp_path):
@@ -197,12 +234,15 @@ def test_an_lfs_pointer_pin_rejects_other_content_or_size(lfs, server, served):
     assert not (lfs.root / "weights").exists()
 
 
-def test_an_lfs_pointer_pin_rejects_a_changed_stored_file_before_use(lfs):
+def test_an_lfs_pointer_pin_rejects_a_changed_stored_file_before_use_and_removes_it(lfs):
     lfs.fetch("weights")
     (lfs.root / "weights" / "model.ckpt").write_bytes(WEIGHTS + b"x")
     with pytest.raises(GothaError) as error:
         lfs.verified_path("weights", "model.ckpt")
     assert error.value.code == "model_unsupported"
+    assert not lfs.is_installed("weights")
+    lfs.fetch("weights")
+    assert lfs.verified_path("weights", "model.ckpt").read_bytes() == WEIGHTS
 
 
 def test_a_git_blob_pin_verifies_the_download(gated, server):

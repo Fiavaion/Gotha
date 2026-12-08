@@ -6,17 +6,20 @@ import json
 import os
 import subprocess
 import sys
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from gotha.errors import GothaError
+from gotha.ingest.tools import no_window
 
 LAUNCHER_FILE = Path(r"C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat")
 LAUNCHER_APP = "UE_5.8"
 VERSION = (5, 8)
 PLUGINS = ("PythonScriptPlugin", "EditorScriptingUtilities", "MetaHumanCharacter")
 _BINARIES = Path("Engine", "Binaries", "Win64")
-_NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+POLL_S = 0.5  # how often run_editor checks the editor and calls its tick
 
 
 @dataclass(frozen=True)
@@ -59,14 +62,15 @@ def find_engine() -> Engine:
     return engine
 
 
-def write_project(folder: Path) -> Path:
-    """A minimal project with Python scripting and the MetaHuman plugin; returns its .uproject."""
+def write_project(folder: Path, plugins: Iterable[str] = PLUGINS) -> Path:
+    """A content-only project with `plugins` enabled (by default Python scripting and the MetaHuman
+    plugin); returns its .uproject."""
     folder.mkdir(parents=True, exist_ok=True)
     project = folder / "Gotha.uproject"
     project.write_text(json.dumps({
         "FileVersion": 3,
         "EngineAssociation": f"{VERSION[0]}.{VERSION[1]}",
-        "Plugins": [{"Name": name, "Enabled": True} for name in PLUGINS],
+        "Plugins": [{"Name": name, "Enabled": True} for name in plugins],
     }, indent=2), encoding="utf-8")
     return project
 
@@ -81,24 +85,37 @@ def log_tail(log: Path, lines: int = 20) -> str:
 def _stop(process: subprocess.Popen) -> None:
     """Stop the process and everything it started."""
     if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, creationflags=_NO_WINDOW)
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, **no_window())
     else:
         process.kill()
     process.wait(timeout=30)
 
 
-def run_editor(executable: Path, arguments: list[str], log: Path, timeout: float, env: dict[str, str] | None = None) -> int:
-    """Run an editor binary with no window and its log in `log`; returns its exit code. On a
-    timeout the process tree is stopped and `unreal_failed` is raised with the log's end."""
+def run_editor(
+    executable: Path, arguments: list[str], log: Path, timeout: float, env: dict[str, str] | None = None,
+    tick: Callable[[], None] | None = None,
+) -> int:
+    """Run an editor binary with no window and its log in `log`; returns its exit code.
+
+    `tick` is called every POLL_S seconds while the editor runs; if it raises, the editor is stopped and
+    the exception passes on, which is how a cancel stops it. On a timeout the editor is stopped and
+    `unreal_failed` is raised with the log's end. Only the process tree started here is ever stopped."""
     log.parent.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen(
         [str(executable), *arguments, f"-abslog={log}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW, env=env,
+        stderr=subprocess.DEVNULL, env=env, **no_window(),
     )
+    deadline = time.monotonic() + timeout
     try:
-        return process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise GothaError("unreal_failed", f"Unreal Engine did not finish within {timeout:.0f} s. End of its log:\n{log_tail(log)}") from None
+        while True:
+            try:
+                return process.wait(timeout=POLL_S)
+            except subprocess.TimeoutExpired:
+                pass
+            if time.monotonic() > deadline:
+                raise GothaError("unreal_failed", f"Unreal Engine did not finish within {timeout:.0f} s. End of its log:\n{log_tail(log)}")
+            if tick:
+                tick()
     finally:
         if process.poll() is None:
             _stop(process)

@@ -17,12 +17,12 @@ from gotha.retarget import METAHUMAN, TargetSkeleton, retarget
 from gotha.take import Take
 
 BODY_FILE = "body.npz"
-# Unreal 5.8 keeps an FBX file's frame rate as a whole number, so NTSC rates are resampled.
-_WHOLE_RATES = {Fraction(24000, 1001): Fraction(24), Fraction(30000, 1001): Fraction(30), Fraction(60000, 1001): Fraction(60)}
 
 
 def unreal_frame_rate(rate: Fraction) -> Fraction:
-    return _WHOLE_RATES.get(rate, rate)
+    """The nearest whole rate: Unreal 5.8 keeps an FBX file's frame rate as a whole number, so any other
+    rate (NTSC, or the average rate of a variable-rate phone clip) is resampled."""
+    return Fraction(max(1, round(rate)))
 
 
 def resample_times(frames: int, rate: Fraction, new_rate: Fraction) -> np.ndarray:

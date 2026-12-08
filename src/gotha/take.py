@@ -1,7 +1,6 @@
 """The take folder, format v1 (see docs/adr/0003-take-folder-and-proxy-video.md)."""
 
 import json
-import os
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from fractions import Fraction
@@ -9,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from gotha.errors import GothaError
+from gotha.files import write_atomic
 
 FORMAT_VERSION = 1
 _TAKE_FILE = "take.json"
@@ -109,6 +109,4 @@ class Take:
             "cameras": [asdict(camera) for camera in self.cameras],
         }
         path = self.folder / _TAKE_FILE
-        temp = path.with_suffix(".json.tmp")
-        temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        os.replace(temp, path)
+        write_atomic(path, lambda temp: temp.write_text(json.dumps(data, indent=2), encoding="utf-8"))

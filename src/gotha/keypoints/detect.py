@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -13,6 +12,7 @@ import numpy as np
 import onnxruntime
 
 from gotha.errors import GothaError
+from gotha.files import write_atomic
 from gotha.keypoints.detector import PersonDetector
 from gotha.keypoints.pose import PoseEstimator
 from gotha.models import ModelStore
@@ -60,12 +60,6 @@ def choose_performer(boxes: np.ndarray, scores: np.ndarray, previous: np.ndarray
             return int(overlaps.argmax())
     areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
     return int((scores * areas).argmax())
-
-
-def _write_atomic(path: Path, write: Callable[[Path], None]) -> None:
-    temp = path.with_name(path.name + ".tmp")
-    write(temp)
-    os.replace(temp, path)
 
 
 def detect_keypoints(
@@ -120,5 +114,5 @@ def detect_keypoints(
         }
         path.write_text(json.dumps(record, indent=2), encoding="utf-8")
 
-    _write_atomic(base.with_suffix(".npz"), save_arrays)
-    _write_atomic(base.with_suffix(".json"), save_record)
+    write_atomic(base.with_suffix(".npz"), save_arrays)
+    write_atomic(base.with_suffix(".json"), save_record)

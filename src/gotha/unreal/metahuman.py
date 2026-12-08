@@ -18,6 +18,7 @@ import numpy as np
 
 from gotha.appdata import data_dir
 from gotha.errors import GothaError
+from gotha.files import write_atomic
 from gotha.retarget import METAHUMAN_BONES, TargetSkeleton
 from gotha.unreal.editor import find_engine, log_tail, run_editor, write_project
 
@@ -79,6 +80,7 @@ def metahuman_skeleton(progress: Callable[[float], None] | None = None) -> Targe
             [str(project), "-run=pythonscript", f"-script={script}", "-unattended", "-nopause", "-nosplash",
              "-NullRHI", "-stdout", "-FullStdOutLogOutput"],
             log, TIMEOUT, {**os.environ, "GOTHA_UNREAL_JOB": str(job)},
+            (lambda: progress(0.0)) if progress else None,  # a cancel raises from progress and stops the editor
         )
         try:
             skeleton = _from_dump(json.loads(out.read_text(encoding="utf-8")))
@@ -89,12 +91,9 @@ def metahuman_skeleton(progress: Callable[[float], None] | None = None) -> Targe
                 f"End of its log:\n{log_tail(log)}",
             ) from error
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.with_name(path.name + ".tmp")
-    temp_path.write_text(json.dumps({
-        "format_version": FORMAT_VERSION, "engine_version": engine.version, "mesh": MESH,
-        "skeleton": SKELETON_ASSET, **skeleton.to_json(),
-    }, indent=1), encoding="utf-8")
-    os.replace(temp_path, path)
+    record = {"format_version": FORMAT_VERSION, "engine_version": engine.version, "mesh": MESH,
+              "skeleton": SKELETON_ASSET, **skeleton.to_json()}
+    write_atomic(path, lambda temp: temp.write_text(json.dumps(record, indent=1), encoding="utf-8"))
     if progress:
         progress(1.0)
     return skeleton

@@ -11,13 +11,14 @@ bind pose.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Collection, Sequence
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
+
+from gotha.files import write_atomic
 
 KTIME_PER_SECOND = 46186158000
 STACK = "Take 001"
@@ -201,10 +202,4 @@ def fbx_text(
 
 def write_fbx(path: Path, text: str) -> None:
     """Write `text` to `path` through a temporary file, so a reader never sees half a file."""
-    temp = path.with_name(path.name + ".tmp")
-    try:
-        with temp.open("w", encoding="utf-8", newline="\n") as stream:
-            stream.write(text)
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
+    write_atomic(path, lambda temp: temp.write_text(text, encoding="utf-8", newline="\n"))
