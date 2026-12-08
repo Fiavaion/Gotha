@@ -7,13 +7,18 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
+    "braceexpand>=0.1.7",
+    "einops>=0.8.2",
     "numpy>=2.0",
+    "omegaconf>=2.4.0",
     "onnxruntime-gpu>=1.27",
     "opencv-python-headless>=4.10",
     "PySide6-Essentials>=6.8; sys_platform == 'win32'",
+    "roma>=1.8.0",
     "scipy>=1.17.1",
     "torch>=2.9",
     "torchvision>=0.24",
+    "yacs>=0.1.8",
 ]
 
 [project.scripts]
