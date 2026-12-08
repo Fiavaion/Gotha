@@ -9,7 +9,7 @@ from pathlib import Path
 
 from gotha.errors import GothaError
 from gotha.ingest.probe import VideoInfo, probe
-from gotha.ingest.tools import locate
+from gotha.ingest.tools import locate, no_window
 from gotha.take import Camera, Take, rate_text
 
 _STANDARD_RATES = (
@@ -60,15 +60,19 @@ def _encode_proxy(
         "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", str(target),
     ]
     with tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(
+        with subprocess.Popen(
             command, stdout=subprocess.PIPE, stderr=errors, text=True, encoding="utf-8", errors="replace",
-        )
-        for line in process.stdout:
-            key, _, value = line.strip().partition("=")
-            if progress and key == "out_time_us" and value.lstrip("-").isdigit() and info.duration > 0:
-                progress(min(max(int(value) / 1e6 / info.duration, 0.0), 1.0))
-        returncode = process.wait()
-        if returncode != 0:
+            **no_window(),
+        ) as process:
+            try:
+                for line in process.stdout:
+                    key, _, value = line.strip().partition("=")
+                    if progress and key == "out_time_us" and value.lstrip("-").isdigit() and info.duration > 0:
+                        progress(min(max(int(value) / 1e6 / info.duration, 0.0), 1.0))
+            except BaseException:
+                process.terminate()
+                raise
+        if process.returncode != 0:
             errors.seek(0)
             tail = errors.read().decode("utf-8", errors="replace")[-_STDERR_TAIL:]
             raise GothaError("proxy_failed", f"FFmpeg could not write the proxy:\n{tail}")
@@ -77,7 +81,7 @@ def _encode_proxy(
 
 
 def _has_h264_encoder(ffmpeg: str) -> bool:
-    result = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True)
+    result = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, **no_window())
     return "libx264" in result.stdout
 
 

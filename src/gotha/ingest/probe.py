@@ -7,7 +7,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from gotha.errors import GothaError
-from gotha.ingest.tools import locate
+from gotha.ingest.tools import locate, no_window
 
 _HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
 
@@ -44,7 +44,7 @@ def probe(path: str | Path) -> VideoInfo:
             locate("ffprobe"), "-v", "error", "-select_streams", "v:0", "-count_packets",
             "-show_streams", "-show_format", "-of", "json", str(path),
         ],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        capture_output=True, text=True, encoding="utf-8", errors="replace", **no_window(),
     )
     if result.returncode != 0:
         raise GothaError("probe_failed", f"FFprobe could not read {path.name}: {result.stderr.strip()}")

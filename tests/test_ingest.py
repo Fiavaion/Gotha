@@ -171,3 +171,26 @@ def test_core_imports_without_pyside6():
     )
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_cancelled_encode_stops_ffmpeg_and_leaves_no_files(tmp_path, clips, monkeypatch):
+    started = []
+
+    class Spy(subprocess.Popen):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            started.append(self)
+
+    class Stop(Exception):
+        pass
+
+    def stop(fraction):
+        raise Stop
+
+    monkeypatch.setattr(subprocess, "Popen", Spy)
+    take = Take.create(tmp_path / "t", "t")
+    with pytest.raises(Stop):
+        import_video(take, clips["cfr"], progress=stop)
+    assert started and all(process.poll() is not None for process in started)
+    assert list(take.video_dir.iterdir()) == []
+    assert take.cameras == []

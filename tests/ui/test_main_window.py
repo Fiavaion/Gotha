@@ -105,20 +105,21 @@ def test_shortcuts_are_registered(window):
     assert window.quit_action.shortcut().toString() == "Ctrl+Q"
 
 
-def test_import_and_open_take_emit_signals(qtbot, window, monkeypatch):
+def test_menu_actions_pass_the_chosen_path_on(window, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("clip.mp4", ""))
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: "take01")
-    with qtbot.waitSignal(window.import_requested) as imported:
-        window.import_action.trigger()
-    with qtbot.waitSignal(window.open_take_requested) as opened:
-        window.open_action.trigger()
-    assert imported.args == ["clip.mp4"] and opened.args == ["take01"]
+    imported, opened = [], []
+    monkeypatch.setattr(window, "import_video", imported.append)
+    monkeypatch.setattr(window, "open_take", opened.append)
+    window.import_action.trigger()
+    window.open_action.trigger()
+    assert imported == ["clip.mp4"] and opened == ["take01"]
 
 
-def test_cancelled_dialog_emits_nothing(qtbot, window, monkeypatch):
+def test_cancelled_dialog_starts_nothing(window, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("", ""))
-    with qtbot.assertNotEmitted(window.import_requested):
-        window.import_action.trigger()
+    monkeypatch.setattr(window, "import_video", lambda path: pytest.fail("import started"))
+    window.import_action.trigger()
 
 
 def test_window_contains_both_views(window):

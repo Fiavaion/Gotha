@@ -2,6 +2,8 @@
 
 import os
 import shutil
+import subprocess
+import sys
 
 from gotha.errors import GothaError
 
@@ -15,3 +17,8 @@ def locate(name: str) -> str:
             f"{name} was not found. Install FFmpeg or set GOTHA_{name.upper()} to its path.",
         )
     return path
+
+
+def no_window() -> dict[str, int]:
+    """Keyword arguments for ``subprocess`` that keep a console window from flashing up on Windows."""
+    return {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}

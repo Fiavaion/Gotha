@@ -26,3 +26,8 @@ def test_import_creates_take_and_imports(tmp_path, clips, capsys):
 def test_import_error_returns_one(tmp_path, ffmpeg, capsys):
     assert main(["import", str(tmp_path / "nope.mp4"), "--take", str(tmp_path / "take")]) == 1
     assert "error [source_not_found]:" in capsys.readouterr().err
+
+
+def test_gui_command_starts_the_interface(monkeypatch):
+    monkeypatch.setattr("gotha.ui.app.main", lambda: 3)
+    assert main(["gui"]) == 3

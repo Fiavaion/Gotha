@@ -63,6 +63,12 @@ def _keypoints(args: argparse.Namespace) -> None:
     print(f"wrote {Path(args.take) / 'keypoints2d' / args.camera}.npz")
 
 
+def _gui(args: argparse.Namespace) -> int:
+    from gotha.ui.app import main as run_gui  # imported here so the command line works without PySide6
+
+    return run_gui()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gotha")
     parser.add_argument("--version", action="version", version=f"gotha {__version__}")
@@ -83,10 +89,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     keypoints_parser.add_argument("take")
     keypoints_parser.add_argument("--camera", default="cam01")
     keypoints_parser.set_defaults(run=_keypoints)
+    commands.add_parser("gui", help="open the graphical interface").set_defaults(run=_gui)
     args = parser.parse_args(argv)
     try:
-        args.run(args)
+        status = args.run(args)
     except GothaError as error:
         print(f"error [{error.code}]: {error.message}", file=sys.stderr)
         return 1
-    return 0
+    return status or 0
