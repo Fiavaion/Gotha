@@ -1,8 +1,12 @@
+import threading
+import time
+
 import pytest
 from PySide6.QtCore import QSettings
 
 from gotha.ingest import import_video
 from gotha.take import Take
+from gotha.ui.jobs import Stage
 from gotha.ui.licence_dialog import LicenceDialog
 from gotha.ui.main_window import MainWindow
 
@@ -124,7 +128,7 @@ def test_open_take_without_keypoints_offers_to_find_them(qtbot, window, detect, 
     window.keypoints_action.trigger()
     idle(qtbot, window)
     assert has_overlay(window)
-    assert not window.keypoints_action.isEnabled()
+    assert window.keypoints_action.isEnabled()  # a damaged file is mended by finding the keypoints again
     assert detect.calls == ["cam01"]
 
 
@@ -132,7 +136,17 @@ def test_open_take_with_keypoints_shows_the_overlay(qtbot, window, detect, saved
     detect(saved_take, None, "cam01", lambda fraction: None)
     window.open_take(saved_take.folder)
     assert has_overlay(window)
-    assert not window.keypoints_action.isEnabled()
+    assert window.keypoints_action.isEnabled()
+
+
+def test_a_damaged_keypoints_file_can_be_found_again(qtbot, window, detect, saved_take, errors):
+    (saved_take.keypoints2d_dir / "cam01.npz").write_bytes(b"damaged")
+    window.open_take(saved_take.folder)
+    assert errors == ["keypoints_unreadable"] and not has_overlay(window)
+    assert window.keypoints_action.isEnabled()
+    window.keypoints_action.trigger()
+    idle(qtbot, window)
+    assert has_overlay(window) and errors == ["keypoints_unreadable"]
 
 
 def test_open_take_errors_are_reported(window, errors, tmp_path):
@@ -170,9 +184,9 @@ def test_closing_the_window_mid_job_ends_the_thread(qtbot, make_window, detect, 
     detect.release.clear()
     window.import_video(clips["cfr"])
     qtbot.waitUntil(lambda: window.status_label.text() == "Finding keypoints", timeout=TIMEOUT)
-    job = window._job
     window.close()
-    assert detect.exited.is_set() and not job.running
+    qtbot.waitUntil(lambda: not window.isVisible(), timeout=TIMEOUT)
+    assert detect.exited.is_set()
     assert not window.busy
 
 
@@ -221,3 +235,48 @@ class TestLicence:
         window.open_take(saved_take.folder)
         window.keypoints_action.trigger()
         assert not window.busy and server.requests == []
+
+
+def slow_stage(entered, finished):
+    """A stage that needs 300 ms to notice a cancel."""
+
+    def run(progress):
+        entered.set()
+        try:
+            time.sleep(0.3)
+            progress(0.5)  # raises once the job is cancelled
+        finally:
+            finished.set()
+
+    return Stage("Slow stage", run)
+
+
+def test_closing_during_a_job_waits_for_it_without_blocking(qtbot, window):
+    entered, finished = threading.Event(), threading.Event()
+    window._start([slow_stage(entered, finished)])
+    qtbot.waitUntil(entered.is_set, timeout=TIMEOUT)
+    job = window._job
+    running_at_close = []
+    real_close_event = window.closeEvent
+
+    def close_event(event):
+        running_at_close.append(job.running)
+        real_close_event(event)
+
+    window.closeEvent = close_event
+    started = time.perf_counter()
+    window.close()
+    assert time.perf_counter() - started < 0.2
+    assert running_at_close == [True]
+    assert window.isVisible() and window.status_label.text() == "Stopping…"
+    assert not window.cancel_action.isEnabled() and not window.import_action.isEnabled()
+    window.close()  # a second request changes nothing
+    assert window.isVisible()
+    qtbot.waitUntil(lambda: not window.isVisible(), timeout=TIMEOUT)
+    assert finished.is_set() and window._job is None
+    assert running_at_close == [True, True, False]  # the last close came after the thread had ended
+
+
+def test_closing_without_a_job_closes_at_once(window):
+    window.close()
+    assert not window.isVisible()

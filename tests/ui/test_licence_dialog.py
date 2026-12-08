@@ -3,6 +3,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog
 
+from gotha.models import ModelStore
 from gotha.ui.licence_dialog import LicenceDialog
 from gotha.ui.i18n import set_language
 
@@ -69,3 +70,17 @@ def test_the_dialog_follows_a_language_switch(qapp, dialog):
     assert dialog.boxes[0].training.text() == "Sonraí oiliúna: Public data."
     assert dialog.boxes[0].size.text() == "Méid na híoslódála: 0 MB"
     assert dialog.boxes[0].licence.text().startswith("Ceadúnas: ")
+
+
+def test_model_texts_follow_the_language_and_unknown_ones_stay(qapp, qtbot):
+    real = ModelStore().manifest
+    dialog = LicenceDialog([real["mhr-lod1-torchscript"]])
+    qtbot.addWidget(dialog)
+    set_language(qapp, "ga")
+    qapp.processEvents()
+    box = dialog.boxes[0]
+    assert box.description.text().startswith("An tsamhail choirp Meta Momentum Human Rig (MHR)")
+    assert "Scaoilte faoi Apache-2.0 ag Meta" in box.training.text()
+    set_language(qapp, "en")
+    qapp.processEvents()
+    assert box.description.text() == real["mhr-lod1-torchscript"].description

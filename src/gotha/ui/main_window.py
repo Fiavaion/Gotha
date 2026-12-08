@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         self._job: Job | None = None
         self._created: Take | None = None  # a take this window made for the running job
         self._status = "ready"
+        self._closing = False  # a close was asked for while a job was still stopping
         self._stage_name = ""
         self._facts: SolveFacts | None = None  # the solve of the open take
         self._exported: Path | None = None  # what the running or last job exported
@@ -489,7 +490,8 @@ class MainWindow(QMainWindow):
 
     def _failed(self, code: str, message: str) -> None:
         self._end_job("failed")
-        show_error(self, code, message)
+        if not self._closing:
+            show_error(self, code, message)
 
     def _cancelled(self) -> None:
         self._end_job("cancelled")
@@ -503,6 +505,8 @@ class MainWindow(QMainWindow):
             shutil.rmtree(created.folder)
         self._status = status
         self._update_actions()
+        if self._closing:
+            self.close()
 
     def _show_take(self, take: Take) -> None:
         """Show the take's first camera, with its keypoints when they have been found."""
@@ -555,11 +559,12 @@ class MainWindow(QMainWindow):
         has_export = self._take is not None and self._exported_file(self._take).is_file()
         self.import_action.setEnabled(not busy)
         self.open_action.setEnabled(not busy)
-        self.keypoints_action.setEnabled(not busy and has_video and not has_keypoints)
+        self.keypoints_action.setEnabled(not busy and has_video)
         self.solve_action.setEnabled(not busy and has_keypoints)
         self.export_action.setEnabled(not busy and has_video and has_solve(self._take))
         self.open_export_action.setEnabled(has_export)
-        self.cancel_action.setEnabled(busy)
+        self.cancel_action.setEnabled(busy and not self._closing)
+        self.cancel_button.setEnabled(not self._closing)
         self.cancel_button.setVisible(busy)
         self.progress_bar.setVisible(busy)
         self._update_status()
@@ -572,6 +577,7 @@ class MainWindow(QMainWindow):
                 "ready": self.tr("Ready"),
                 "running": self._stage_name,
                 "done": done,
+                "stopping": self.tr("Stopping…"),
                 "cancelled": self.tr("Cancelled"),
                 "failed": self.tr("Failed"),
             }[self._status],
@@ -597,9 +603,14 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._job is not None:
-            self._job.blockSignals(True)  # the outcome is no longer shown
-            self._job.cancel()
-            self._end_job("cancelled")
+            # The worker may take a while to notice the cancel. Stay open, without blocking, until it reports.
+            event.ignore()
+            if not self._closing:
+                self._closing = True
+                self._job.cancel()
+                self._status = "stopping"
+                self._update_actions()
+            return
         self._close_reader()
         super().closeEvent(event)
 

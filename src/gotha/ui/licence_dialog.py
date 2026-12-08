@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from gotha.models import Model
+from gotha.ui.model_texts import translated
 
 _MB = 1_000_000
 
@@ -30,7 +31,7 @@ class _ModelBox(QFrame):
         super().__init__(parent)
         self._model = model
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.description = QLabel(model.description)
+        self.description = QLabel()
         self.licence = QLabel()
         self.licence.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         self.licence.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
@@ -66,10 +67,11 @@ class _ModelBox(QFrame):
 
     def retranslate(self) -> None:
         model = self._model
+        self.description.setText(translated(model.description))
         self.licence.setText(
             self.tr('Licence: <a href="{1}">{0}</a>').format(escape(model.licence), escape(model.licence_url, quote=True))
         )
-        self.training.setText(self.tr("Training data: {0}").format(model.training_data_note))
+        self.training.setText(self.tr("Training data: {0}").format(translated(model.training_data_note)))
         megabytes = sum(f.size for f in model.files) / _MB
         self.size.setText(self.tr("Download size: {0} MB").format(f"{megabytes:.0f}"))
         if self.access is not None:

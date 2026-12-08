@@ -160,13 +160,13 @@ def test_take_menu_follows_what_the_take_has(window, saved_take, detect, solve, 
     assert states() == (True, False, False, False)
     detect(saved_take, None, "cam01", lambda fraction: None)
     window.open_take(saved_take.folder)
-    assert states() == (False, True, False, False)
+    assert states() == (True, True, False, False)
     solve(saved_take, None, "cam01", lambda fraction: None)
     window.open_take(saved_take.folder)
-    assert states() == (False, True, True, False)
+    assert states() == (True, True, True, False)
     export(saved_take, None, lambda fraction: None)
     window.open_take(saved_take.folder)
-    assert states() == (False, True, True, True)
+    assert states() == (True, True, True, True)
 
 
 def test_stage_actions_are_disabled_while_a_job_runs(qtbot, window, exported_take, solve):
