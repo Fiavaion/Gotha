@@ -4,8 +4,10 @@ Gotha is a free, open-source Windows app that turns ordinary video into body and
 animation for MetaHuman characters in Unreal Engine 5.8 or later. It needs no suit and no
 markers: a DSLR, a phone or a webcam is the capture device.
 
-> **Status: early development.** Nothing here is usable yet. The first milestone is being
-> built: one video clip in, an FBX animation that plays on a stock MetaHuman out.
+> **Status: early development.** The first milestone is built and under test: one video
+> clip in, an FBX animation that plays on a stock MetaHuman out. It runs from source only,
+> there is no installer yet, and it has not been tested on a range of cameras and graphics
+> cards. Everything under "What it will do" beyond that single-camera path is still to come.
 
 ## What it will do
 
@@ -54,6 +56,43 @@ uv run pytest
 ```
 
 Design decisions are recorded in [docs/adr/](docs/adr/).
+
+### Trying the single-camera path
+
+```
+uv run gotha gui
+```
+
+**File > Import video** takes a clip of one performer, filmed with a camera that does not
+move. Gotha finds the keypoints, solves the body and writes `export/<take>.fbx` in the take
+folder. Import that file in Unreal Engine onto the MetaHuman body skeleton
+(`metahuman_base_skel`), with "Import only animations" on and the first frame used as the
+reference pose.
+
+The same steps from the command line, where the models are fetched by name (`gotha models
+list` shows them) and `--accept-licence` records that you have read each licence:
+
+```
+uv run gotha models fetch <model> [<model> ...] --accept-licence
+uv run gotha import <video> --take <take folder>
+uv run gotha keypoints <take folder>
+uv run gotha solve <take folder>
+uv run gotha export <take folder>
+```
+
+Things to know first:
+
+- The models download on first use, after a screen that shows each licence. The SAM 3D
+  Body weights are gated on Hugging Face: request access to `facebook/sam-3d-body-vith`
+  with your own account, then sign in with the Hugging Face command line or paste a token
+  into the licence screen.
+- The first export reads the MetaHuman skeleton from your own Unreal Engine 5.8 install,
+  which takes about half a minute. Set `GOTHA_UNREAL` if the engine is not where the Epic
+  launcher put it.
+- Keep the camera level. With one camera, Gotha takes the camera's up as the world's up,
+  so a tilted camera gives a leaning character. Levelling from the floor is not built yet.
+- `tools/epic_baseline/run.py` solves the same clip with Epic's own markerless body
+  tracker, for comparison.
 
 ## Licence
 
