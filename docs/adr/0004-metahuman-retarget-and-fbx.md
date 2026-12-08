@@ -30,7 +30,13 @@ direction and a second axis (the elbow plane for arms, the palm width for hands,
 forward for the spine and legs), so twist is defined. The spine, which has four joints in
 MHR and five in MetaHuman, follows the MHR spine curve. Translation is keyed on `pelvis`
 only, scaled by the ratio of hip heights so the feet stay on the floor. Every other bone
-keeps the MetaHuman rest translation, so proportions stay the character's own. Only the
+keeps the MetaHuman rest translation, so proportions stay the character's own.
+
+The MHR rest skeleton is the performer's own, not a neutral one. MHR's scale parameters
+change leg length and can turn a joint's rest rotation, so a neutral rest skeleton would
+leave a long-legged performer's character floating. The solver writes the performer's rest
+positions and rotations into the take, standing on the floor, and the retarget builds its
+alignments, the hip-height ratio and the reference for pelvis motion from them. Only the
 main chain is written (64 bones including fingers). Twist, corrective and bulge joints are
 left to the character's post-process blueprint.
 
@@ -50,9 +56,8 @@ those 64 bones. That is Epic's data, so it is not committed to this repository. 
 reads it once from the user's own Unreal Engine install, by running the editor without a
 window, and keeps the result in the app's data folder.
 
-**MHR skeleton.** The joint names, parents and zero pose of the MHR skeleton ship with the
-app. They are derived from the MHR assets, which are Apache 2.0, and are credited in
-`NOTICE`.
+**MHR skeleton.** The joint names and parents of the MHR skeleton ship with the app. They
+are derived from the MHR assets, which are Apache 2.0, and are credited in `NOTICE`.
 
 ## Consequences
 

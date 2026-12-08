@@ -124,6 +124,23 @@ def test_damaged_solve_data_is_refused(tmp_path, metahuman):
     assert error.value.code == "solve_invalid"
 
 
+@pytest.mark.parametrize("key, value", [
+    ("rest_joint_positions", None), ("rest_joint_positions", np.zeros((126, 3), dtype=np.float32)),
+    ("rest_joint_rotations", None), ("rest_joint_rotations", np.zeros((127, 4), dtype=np.float32)),
+])
+def test_a_solve_without_a_valid_rest_pose_is_refused(tmp_path, metahuman, key, value):
+    take = _take(tmp_path / "t", Fraction(30), walk(2))
+    path = take.solve_dir / "body.npz"
+    with np.load(path) as body:
+        arrays = {name: body[name] for name in body.files if name != key}
+    if value is not None:
+        arrays[key] = value
+    np.savez(path, **arrays)
+    with pytest.raises(GothaError) as error:
+        export_take(take, metahuman)
+    assert error.value.code == "solve_invalid"
+
+
 def test_the_write_is_atomic(tmp_path, metahuman, monkeypatch):
     take = _take(tmp_path / "t", Fraction(30), walk(3))
     path = take.export_dir / "walk.fbx"

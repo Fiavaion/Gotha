@@ -7,18 +7,25 @@ forward, +X the character's left.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
 from gotha.mhr import skeleton
 from gotha.retarget import BoneRule, Mapping, TargetSkeleton
+from gotha.solver.world import SOLE_HEIGHT
 
 Pose = tuple[np.ndarray, np.ndarray]  # global xyzw rotations (J, 4), positions (J, 3)
 UNREAL = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0))
+# MHR's zero pose at neutral shape and scales, written by tools/derive_mhr_skeleton.py: the rest
+# skeleton of a neutral performer, global xyzw rotations (J, 4) and positions (J, 3) in cm.
+with np.load(Path(__file__).with_name("mhr_neutral_rest.npz")) as _neutral:
+    NEUTRAL_ROTATIONS, NEUTRAL_REST = _neutral["rotations"], _neutral["positions"]
 
 
 def zero_pose() -> Pose:
-    return skeleton().rotations.copy(), skeleton().positions.copy()
+    return NEUTRAL_ROTATIONS.copy(), NEUTRAL_REST.copy()
 
 
 def _subtree(joint: int) -> np.ndarray:
@@ -68,14 +75,20 @@ def translate(pose: Pose, offset) -> Pose:
     return pose[0].copy(), pose[1] + np.asarray(offset, dtype=float)
 
 
-_FEET = ("l_foot", "r_foot", "l_ball", "r_ball")
-
-
 def ground(pose: Pose) -> Pose:
-    """Move the pose up or down so its lowest foot joint is as high as in the zero pose."""
-    feet = [skeleton().index(name) for name in _FEET]
-    floor = skeleton().positions[feet, 1].min()
-    return translate(pose, (0.0, floor - pose[1][feet, 1].min(), 0.0))
+    """Stand the pose on the floor as the solve does: its lowest body joint at SOLE_HEIGHT."""
+    return translate(pose, (0.0, SOLE_HEIGHT - pose[1][1:, 1].min(), 0.0))  # joint 0 is not part of the body
+
+
+def long_legs(pose: Pose, factor: float = 1.1) -> Pose:
+    """The same pose for a performer whose leg segments are `factor` times as long, standing on the
+    floor. Every segment below each hip keeps its direction, so the rotations do not change."""
+    parents = skeleton().parents
+    positions = pose[1].copy()
+    for hip in ("l_upleg", "r_upleg"):
+        for j in np.flatnonzero(_subtree(skeleton().index(hip)))[1:]:  # parents come first
+            positions[j] = positions[parents[j]] + factor * (pose[1][j] - pose[1][parents[j]])
+    return ground((pose[0].copy(), positions))
 
 
 def pose_set() -> dict[str, Pose]:
@@ -124,9 +137,15 @@ def stack(poses: list[Pose]) -> tuple[np.ndarray, np.ndarray]:
     return (np.array([p[0] for p in poses], dtype=np.float32), np.array([p[1] for p in poses], dtype=np.float32))
 
 
-def write_body(path, poses: list[Pose]) -> None:
+def write_body(path, poses: list[Pose], rest: Pose | None = None) -> None:
+    """The arrays of `solve/body.npz` that the export reads, for a performer whose rest pose is `rest`
+    (by default the neutral zero pose)."""
     rotations, positions = stack(poses)
-    np.savez(path, joint_rotations=rotations, joint_positions=positions)
+    rest_rotations, rest_positions = rest or zero_pose()
+    np.savez(
+        path, joint_rotations=rotations, joint_positions=positions,
+        rest_joint_rotations=rest_rotations.astype(np.float32), rest_joint_positions=rest_positions.astype(np.float32),
+    )
 
 
 # Synthetic targets. A spec row is (bone, parent, point, tip): the point is an MHR joint, or

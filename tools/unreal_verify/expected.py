@@ -22,7 +22,7 @@ from gotha.take import Take
 
 def expected(folder: Path) -> dict:
     take = Take.open(folder)
-    _, positions = load_body(take.solve_dir / BODY_FILE)
+    _, positions, _, _ = load_body(take.solve_dir / BODY_FILE)
     rate = unreal_frame_rate(take.frame_rate)
     frames = len(positions)
     times = resample_times(frames, take.frame_rate, rate) if rate != take.frame_rate else np.arange(frames, dtype=float)

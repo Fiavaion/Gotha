@@ -9,6 +9,7 @@ from gotha.errors import GothaError
 from gotha.models import ModelStore
 from gotha.solver import solve_take
 from gotha.solver.sam3d import Prediction
+from gotha.solver.world import SOLE_HEIGHT
 from gotha.take import Camera, Take
 
 FRAMES = 30
@@ -39,6 +40,7 @@ class FakeBackend:
 def fake_skeleton(shape, params):
     state = np.zeros((len(params), 127, 8))
     state[:, 1:, 1] = np.linspace(90.0, 2.0, 126) + params[:, 6:7]
+    state[:, 1:, 0] = 4.0 * shape[:, :1] + params[:, 136:137]  # so the rest skeleton shows its shape and scales
     state[:, :, 6] = 1.0
     return state
 
@@ -75,7 +77,9 @@ def test_the_solve_writes_the_arrays_and_the_record(take, store):
     with np.load(take.solve_dir / "body.npz") as body:
         shapes = {key: body[key].shape for key in body.files}
         assert shapes == {
-            "joint_rotations": (FRAMES, 127, 4), "joint_positions": (FRAMES, 127, 3), "model_params": (FRAMES, 204),
+            "joint_rotations": (FRAMES, 127, 4), "joint_positions": (FRAMES, 127, 3), "rest_joint_rotations": (127, 4),
+            "rest_joint_positions": (127, 3),
+            "model_params": (FRAMES, 204),
             "raw_model_params": (FRAMES, 204), "shape_params": (45,), "camera_translation": (FRAMES, 3),
             "focal_length": (),
         }
@@ -85,6 +89,14 @@ def test_the_solve_writes_the_arrays_and_the_record(take, store):
         np.testing.assert_allclose(body["model_params"][12, 6], (body["model_params"][11, 6] + body["model_params"][14, 6]) / 2, atol=2e-3)
         np.testing.assert_array_equal(body["joint_rotations"][..., 3], 1.0)
         assert float(body["focal_length"]) == pytest.approx(367.2)
+        rest_params = np.zeros((1, 204))
+        rest_params[0, 136:] = 1.0  # the locked scales, every other parameter zero
+        model = fake_skeleton(body["shape_params"][None], rest_params)[0]
+        rest = body["rest_joint_positions"]
+        np.testing.assert_array_equal(body["rest_joint_rotations"], model[:, 3:7])
+        np.testing.assert_allclose(rest[1:, [0, 2]], model[1:, [0, 2]])
+        np.testing.assert_allclose(rest[1:, 0], 4.0 * 0.5 + 1.0)  # the take's shape and scales
+        np.testing.assert_allclose(rest[1:, 1], model[1:, 1] + SOLE_HEIGHT - 2.0, atol=1e-5)  # standing on the floor
     record = json.loads((take.solve_dir / "body.json").read_text(encoding="utf-8"))
     assert set(record["models"]) == {"sam-3d-body-code", "mhr-lod1-torchscript"}
     assert record["models"]["mhr-lod1-torchscript"]["mhr_model.pt"] == store.sha256("mhr-lod1-torchscript", "mhr_model.pt")

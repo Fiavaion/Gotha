@@ -15,9 +15,9 @@ class BoneRule:
     """Target `bone` takes the world rotation of source `joint` through a fixed alignment.
 
     With a chord, the alignment turns the rest bone so that its chord and secondary vector
-    match the source's at the source zero pose; the chord's end is a target bone, or an axis of
+    match the source's in the performer's rest skeleton; the chord's end is a target bone, or an axis of
     the bone's own frame for a bone with no child. Without a chord, the bone takes the source's
-    rotation change from the zero pose only. A secondary is "forward" or "left" (the mapping's
+    rotation change from the performer's rest pose only. A secondary is "forward" or "left" (the mapping's
     directions), or a pair of target and source points.
     """
 
@@ -41,7 +41,7 @@ class Mapping:
     root: str  # kept at rest
     pelvis: str  # the only bone given a translation
     source_root: str  # its motion moves the pelvis
-    hip: tuple[str, str]  # target bone and source joint whose rest heights scale that motion
+    hip: tuple[str, str]  # target bone and source joint whose rest heights (target, performer) scale that motion
     spine: tuple[tuple[str, ...], tuple[str, ...]]  # target chain and source chain, pelvis to neck
     rules: tuple[BoneRule, ...]
 

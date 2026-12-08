@@ -2,14 +2,17 @@
 
 For a bone b mapped to source joint s, with every rotation in target model space:
 
-    G_b(t) = R_s(t) @ C_b,    C_b = R_s(zero)^T @ A_b @ G_b(rest)
+    G_b(t) = R_s(t) @ C_b,    C_b = R_s(rest)^T @ A_b @ G_b(rest)
 
-A_b turns the rest bone so that its chord and secondary vector lie along the source's at the
-source zero pose. From there the bone turns rigidly with its source joint. The interior spine
-bones then swing so that each one points at the place the same fraction of the way along the
-source spine curve, because the two spines have different joint counts and spacing. The pelvis
-moves with the source root, scaled by the ratio of hip heights so the feet stay on the floor.
-Every other translation, and every unmapped bone, keeps the target rest pose.
+R_s(rest) is the joint's rotation in the performer's own rest skeleton, which the solve stores
+with the take, because the performer's scales change both its joint positions and some of its
+rotations. A_b turns the rest bone so that its chord and secondary vector lie along the
+source's in that rest skeleton. From there the bone turns rigidly with its source joint. The
+interior spine bones then swing so that each one points at the place the same fraction of the
+way along the source spine curve, because the two spines have different joint counts and
+spacing. The pelvis moves with the source root's motion away from the performer's rest, scaled
+by the ratio of the two rest hip heights so the feet stay on the floor. Every other translation,
+and every unmapped bone, keeps the target rest pose.
 """
 
 from __future__ import annotations
@@ -54,14 +57,14 @@ def _points_vector(points: Points, position) -> np.ndarray:
     return np.cross(b - a, c - b)
 
 
-def _alignment(rule: BoneRule, mapping: Mapping, target: TargetSkeleton, rest_R, rest_p, source: Skeleton, zero_p) -> np.ndarray:
+def _alignment(rule: BoneRule, mapping: Mapping, target: TargetSkeleton, rest_R, rest_p, source: Skeleton, source_rest_p) -> np.ndarray:
     if rule.chord is None:
         return np.eye(3)
     def target_at(name: str) -> np.ndarray:
         return rest_p[target.index(name)]
 
     def source_at(name: str) -> np.ndarray:
-        return zero_p[source.index(name)]
+        return source_rest_p[source.index(name)]
 
     start, end = rule.chord
     target_chord = target_at(end) - target_at(start) if isinstance(end, str) else rest_R[target.index(start)] @ np.array(end)
@@ -95,18 +98,25 @@ def _swing(u: np.ndarray, v: np.ndarray) -> np.ndarray:
     return Rotation.from_rotvec(rotvec).as_matrix()
 
 
-def retarget(target: TargetSkeleton, mapping: Mapping, source: Skeleton, rotations: np.ndarray, positions: np.ndarray) -> TargetMotion:
+def retarget(
+    target: TargetSkeleton, mapping: Mapping, source: Skeleton, rest_rotations: np.ndarray, rest_positions: np.ndarray,
+    rotations: np.ndarray, positions: np.ndarray,
+) -> TargetMotion:
     """Source global rotations (T, J, 4) xyzw and positions (T, J, 3), in the source world, to the
-    target's local rotations and pelvis translation, in the target's own space."""
+    target's local rotations and pelvis translation, in the target's own space. `rest_rotations`
+    (J, 4) and `rest_positions` (J, 3) are the performer's rest skeleton standing on the floor
+    (y = 0 in the source world), in the same world as `positions`."""
     joints = len(source.names)
     if rotations.ndim != 3 or rotations.shape[1:] != (joints, 4) or positions.shape != rotations.shape[:2] + (3,) or not len(rotations):
         raise ValueError(f"expected rotations (T, {joints}, 4) and positions (T, {joints}, 3) with T >= 1")
+    if np.shape(rest_rotations) != (joints, 4) or np.shape(rest_positions) != (joints, 3):
+        raise ValueError(f"expected rest rotations ({joints}, 4) and positions ({joints}, 3)")
     frames = len(rotations)
     world = np.array(mapping.world_from_source)
     source_R = world @ _matrices(np.asarray(rotations, dtype=np.float64)) @ world.T
     source_p = np.asarray(positions, dtype=np.float64) @ world.T
-    zero_R = world @ _matrices(source.rotations) @ world.T
-    zero_p = source.positions @ world.T
+    source_rest_R = world @ _matrices(np.asarray(rest_rotations, dtype=np.float64)) @ world.T
+    source_rest_p = np.asarray(rest_positions, dtype=np.float64) @ world.T
     rest_R, rest_p = target.rest_globals()
     rest_local_R = _matrices(target.rotations)
 
@@ -114,21 +124,21 @@ def retarget(target: TargetSkeleton, mapping: Mapping, source: Skeleton, rotatio
     for rule in mapping.rules:
         bone = target.index(rule.bone)
         joint = source.index(rule.joint)
-        align = _alignment(rule, mapping, target, rest_R, rest_p, source, zero_p)
-        offsets[bone] = joint, zero_R[joint].T @ align @ rest_R[bone]
+        align = _alignment(rule, mapping, target, rest_R, rest_p, source, source_rest_p)
+        offsets[bone] = joint, source_rest_R[joint].T @ align @ rest_R[bone]
 
     up = np.array(mapping.up)
     hip_bone, hip_joint = mapping.hip
-    scale = (rest_p[target.index(hip_bone)] @ up) / (zero_p[source.index(hip_joint)] @ up)
+    scale = (rest_p[target.index(hip_bone)] @ up) / (source_rest_p[source.index(hip_joint)] @ up)
     pelvis = target.index(mapping.pelvis)
     root = source.index(mapping.source_root)
-    pelvis_world = rest_p[pelvis] + scale * (source_p[:, root] - zero_p[root])
+    pelvis_world = rest_p[pelvis] + scale * (source_p[:, root] - source_rest_p[root])
 
     chain = [target.index(name) for name in mapping.spine[0]]
     source_chain = [source.index(name) for name in mapping.spine[1]]
     lengths = np.linalg.norm(np.diff(rest_p[chain], axis=0), axis=1)
     fractions = np.concatenate([[0.0], np.cumsum(lengths)]) / lengths.sum()
-    spine_scale = lengths.sum() / np.linalg.norm(np.diff(zero_p[source_chain], axis=0), axis=1).sum()
+    spine_scale = lengths.sum() / np.linalg.norm(np.diff(source_rest_p[source_chain], axis=0), axis=1).sum()
     curve = source_p[:, source_chain]
     aims = {}  # bone -> (its direction to the next spine bone in its own frame, where that bone should be, from the pelvis)
     for k in range(1, len(chain) - 1):

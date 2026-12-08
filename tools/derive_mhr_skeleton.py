@@ -1,8 +1,10 @@
-"""Rebuild src/gotha/mhr/skeleton.npz from MHR's rig.npz.
+"""Rebuild src/gotha/mhr/skeleton.npz, and the tests' neutral MHR rest skeleton, from MHR's rig.npz.
 
 rig.npz is in mhr-assets-v1-common.zip on the MHR release (Apache 2.0). Usage:
-    python tools/derive_mhr_skeleton.py <rig.npz> src/gotha/mhr/skeleton.npz
-The output holds joint names, parents, and zero-pose global rotations (xyzw) and positions (cm)."""
+    python tools/derive_mhr_skeleton.py <rig.npz> src/gotha/mhr/skeleton.npz tests/mhr_neutral_rest.npz
+skeleton.npz holds the joint names and parents. The second file holds the zero-pose global rotations
+(xyzw) and positions (cm) at neutral scales, which only the tests use: the app takes each performer's
+own rest pose from the solve."""
 import sys
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -23,5 +25,6 @@ for i in range(n):
         rotations[i] = rotations[p] * pre[i]
         positions[i] = positions[p] + rotations[p].apply(offsets[i])
 quats = np.array([r.as_quat() for r in rotations])
-np.savez_compressed(sys.argv[2], names=np.array(names), parents=parents, rotations=quats, positions=positions)
+np.savez_compressed(sys.argv[2], names=np.array(names), parents=parents)
+np.savez_compressed(sys.argv[3], rotations=quats, positions=positions)
 print(n, "joints")

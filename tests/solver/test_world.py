@@ -1,17 +1,19 @@
 import numpy as np
+import pytest
 
-from gotha.solver.world import ROOT_JOINT, WORLD_JOINT, place_in_world
+from gotha.solver.world import ROOT_JOINT, SOLE_HEIGHT, WORLD_JOINT, place_in_world, rest_pose
 
 JOINTS = 127
 
 
 def fake_mhr(shape: np.ndarray, params: np.ndarray) -> np.ndarray:
-    """A stand-in skeleton: joint i hangs 0.5 cm below joint i - 1; params[:, 6] raises the body (cm / 10)."""
+    """A stand-in skeleton: joint i hangs 0.5 cm below joint i - 1; params[:, 6] raises the body (cm / 10) and
+    the first scale, params[:, 136], stretches it (each joint hangs 0.5 cm more per unit)."""
     count = len(params)
     state = np.zeros((count, JOINTS, 8))
     joints = np.arange(1, JOINTS)
     state[:, 1:, 0] = 3.0 + shape[:, :1]
-    state[:, 1:, 1] = 100.0 - 0.5 * joints + 10.0 * params[:, 6:7]
+    state[:, 1:, 1] = 100.0 - 0.5 * joints * (1.0 + params[:, 136:137]) + 10.0 * params[:, 6:7]
     state[:, 1:, 2] = 0.1 * joints
     quaternion = params[:, 3:7] + np.array([0.0, 0.0, 0.0, 1.0])
     state[:, :, 3:7] = (quaternion / np.linalg.norm(quaternion, axis=1, keepdims=True))[:, None, :]
@@ -41,12 +43,36 @@ def test_the_root_starts_at_the_origin_in_x_and_z():
     np.testing.assert_array_equal(positions[:, WORLD_JOINT], 0.0)
 
 
-def test_the_floor_rule_holds():
+def test_the_rest_pose_is_the_locked_shape_and_scales_with_a_zero_pose_standing_on_the_floor():
     shape, params, camera = _take()
+    params[:, 136:] = 0.4
+    rotations, positions = rest_pose(fake_mhr, shape, params)
+    expected = np.zeros((1, 204))
+    expected[0, 136:] = 0.4
+    model = fake_mhr(shape[None], expected)[0]
+    assert rotations.shape == (JOINTS, 4) and positions.shape == (JOINTS, 3)
+    np.testing.assert_array_equal(rotations, model[:, 3:7])
+    np.testing.assert_array_equal(positions[1:, [0, 2]], model[1:, [0, 2]])  # the shape is the take's; horizontal untouched
+    np.testing.assert_allclose(positions[1:, 1] - positions[1:, 1].min(), model[1:, 1] - model[1:, 1].min())
+    assert positions[1:, 1].min() == pytest.approx(SOLE_HEIGHT)  # the lowest body joint stands where a sole puts it
+    np.testing.assert_array_equal(positions[WORLD_JOINT], 0.0)
+
+
+def test_the_floor_rule_stands_the_lowest_body_joint_at_the_sole_height():
+    shape, params, camera = _take()
+    for scale in (0.0, 0.4):  # a neutral body and a longer one, whose joints hang lower in MHR's frame
+        params[:, 136:] = scale
+        _, positions = place_in_world(fake_mhr, shape, params, camera)
+        np.testing.assert_allclose(np.percentile(positions[:, 1:, 1].min(axis=1), 5), SOLE_HEIGHT)
+
+
+def test_standing_at_rest_puts_every_joint_where_the_rest_pose_has_it():
+    shape, params, camera = _take(1)
+    params[:, 3:] = 0.0
+    params[:, 136:] = 0.4
     _, positions = place_in_world(fake_mhr, shape, params, camera)
-    zero_pose_lowest = 100.0 - 0.5 * (JOINTS - 1)
-    lowest = positions[:, 1:, 1].min(axis=1)
-    np.testing.assert_allclose(np.percentile(lowest, 5), zero_pose_lowest)
+    _, rest = rest_pose(fake_mhr, shape, params)
+    np.testing.assert_allclose(positions[0, 1:, 1], rest[1:, 1])
 
 
 def test_camera_translation_moves_the_body_in_centimetres_with_y_and_z_negated():
@@ -68,4 +94,4 @@ def test_long_takes_are_run_in_batches():
 
     shape, params, camera = _take(600)
     place_in_world(counting, shape, params, camera)
-    assert sum(calls) == 601 and max(calls) <= 256  # the frames, then the zero pose
+    assert sum(calls) == 600 and max(calls) <= 256

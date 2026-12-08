@@ -1,10 +1,8 @@
-"""The MHR body skeleton: joint names, parents and the zero pose.
+"""The MHR body skeleton: joint names and parents.
 
-`skeleton.npz` is derived from `rig.npz` in the MHR assets (v1.2.2, Apache-2.0, see NOTICE):
-the zero pose is forward kinematics of the rig's joint offsets and pre-rotations.
-Rotations are global xyzw quaternions and positions are global centimetres, in MHR's own
-world convention (right-handed, +Y up, +Z forward), which is the app's (ADR-0003).
-MHR's zero pose is an A-pose.
+`skeleton.npz` is derived from `rig.npz` in the MHR assets (v1.2.2, Apache-2.0, see NOTICE).
+The rest pose depends on the performer's scales, so it comes with each solve
+(`rest_joint_rotations` and `rest_joint_positions` in `solve/body.npz`).
 """
 
 from dataclasses import dataclass
@@ -18,8 +16,6 @@ import numpy as np
 class Skeleton:
     names: tuple[str, ...]
     parents: np.ndarray  # (J,) int, -1 for the top joint
-    rotations: np.ndarray  # (J, 4) global xyzw
-    positions: np.ndarray  # (J, 3) global centimetres
 
     def index(self, name: str) -> int:
         return self.names.index(name)
@@ -28,8 +24,7 @@ class Skeleton:
 @cache
 def skeleton() -> Skeleton:
     with resources.files(__package__).joinpath("skeleton.npz").open("rb") as stream, np.load(stream) as data:
-        arrays = data["parents"].astype(int), data["rotations"].astype(np.float64), data["positions"].astype(np.float64)
+        parents = data["parents"].astype(int)
         names = tuple(str(name) for name in data["names"])
-    for array in arrays:
-        array.setflags(write=False)  # the result is shared by every caller
-    return Skeleton(names, *arrays)
+    parents.setflags(write=False)  # the result is shared by every caller
+    return Skeleton(names, parents)

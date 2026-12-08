@@ -1,13 +1,14 @@
 import numpy as np
 import pytest
 from mhr_motion import (
-    UNREAL, about, build_target, metahuman_spec, pose_set, rotate, small_mapping, small_spec, segment_angles, stack,
-    translate, walk, zero_pose,
+    NEUTRAL_REST, NEUTRAL_ROTATIONS, UNREAL, about, build_target, ground, long_legs, metahuman_spec, pose_set, rotate, small_mapping,
+    small_spec, segment_angles, stack, translate, walk, zero_pose,
 )
 from scipy.spatial.transform import Rotation
 
 from gotha.mhr import skeleton
 from gotha.retarget import METAHUMAN, METAHUMAN_BONES, retarget
+from gotha.solver.world import SOLE_HEIGHT
 
 WORLD = np.array(UNREAL)
 
@@ -17,9 +18,10 @@ def small():
     return build_target(small_spec()), small_mapping()
 
 
-def _run(target, mapping, poses):
+def _run(target, mapping, poses, rest=None):
     rotations, positions = stack(poses)
-    return retarget(target, mapping, skeleton(), rotations, positions), positions
+    rest_rotations, rest_positions = rest or zero_pose()
+    return retarget(target, mapping, skeleton(), rest_rotations, rest_positions, rotations, positions), positions
 
 
 def _posed(target, mapping, motion):
@@ -50,8 +52,12 @@ def test_the_metahuman_mapping_names_real_bones_and_joints():
 def test_the_mhr_skeleton_is_parent_first_and_in_an_a_pose():
     mhr = skeleton()
     assert len(mhr.names) == 127 and all(p < i for i, p in enumerate(mhr.parents))
-    arm = mhr.positions[mhr.index("l_lowarm")] - mhr.positions[mhr.index("l_uparm")]
+    arm = NEUTRAL_REST[mhr.index("l_lowarm")] - NEUTRAL_REST[mhr.index("l_uparm")]
     assert 20 < np.degrees(np.arctan2(-arm[1], arm[0])) < 70  # left arm out and down
+
+
+def test_the_sole_height_is_the_neutral_zero_poses_lowest_body_joint():
+    assert NEUTRAL_REST[1:, 1].min() == pytest.approx(SOLE_HEIGHT, abs=1e-4)
 
 
 def test_at_the_zero_pose_every_chord_and_secondary_lies_along_the_source(small):
@@ -59,7 +65,7 @@ def test_at_the_zero_pose_every_chord_and_secondary_lies_along_the_source(small)
     motion, _ = _run(target, mapping, [zero_pose()])
     rest_R, rest_p = target.rest_globals()
     posed_R, _ = _posed(target, mapping, motion)
-    source_p = skeleton().positions @ WORLD.T
+    source_p = NEUTRAL_REST @ WORLD.T
     spine = set(mapping.spine[0][1:-1])
 
     def target_vector(points):
@@ -130,7 +136,7 @@ def test_the_pelvis_moves_with_the_source_root_scaled_by_hip_height(small):
     offset = np.array([5.0, -10.0, 20.0])
     motion, _ = _run(target, mapping, [zero_pose(), translate(zero_pose(), offset)])
     _, rest_p = target.rest_globals()
-    ratio = rest_p[target.index("thigh_l")][2] / skeleton().positions[skeleton().index("l_upleg")][1]
+    ratio = rest_p[target.index("thigh_l")][2] / NEUTRAL_REST[skeleton().index("l_upleg")][1]
     assert ratio == pytest.approx(0.9)  # the synthetic target is MHR at nine tenths
     moved = motion.pelvis_translation[1] - motion.pelvis_translation[0]
     assert np.allclose(moved, ratio * (WORLD @ offset), atol=1e-6)  # the root bone is at the origin, unturned
@@ -155,4 +161,71 @@ def test_bad_shapes_are_refused(small):
     target, mapping = small
     rotations, positions = stack([zero_pose()])
     with pytest.raises(ValueError):
-        retarget(target, mapping, skeleton(), rotations[:, :10], positions[:, :10])
+        retarget(target, mapping, skeleton(), NEUTRAL_ROTATIONS, NEUTRAL_REST, rotations[:, :10], positions[:, :10])
+    with pytest.raises(ValueError):
+        retarget(target, mapping, skeleton(), NEUTRAL_ROTATIONS, NEUTRAL_REST[:10], rotations, positions)
+    with pytest.raises(ValueError):
+        retarget(target, mapping, skeleton(), NEUTRAL_ROTATIONS[:10], NEUTRAL_REST, rotations, positions)
+
+
+@pytest.fixture(scope="module")
+def tall():
+    """The rest pose of a performer whose legs are a tenth longer than MHR's neutral ones, on the floor."""
+    return long_legs(zero_pose())
+
+
+def _pelvis_and_feet(target, mapping, motion):
+    _, posed_p = _posed(target, mapping, motion)
+    return posed_p[:, target.index(mapping.pelvis), 2], posed_p[:, [target.index(f"{b}_{s}") for b in ("foot", "ball") for s in "lr"], 2]
+
+
+def test_a_long_legged_performer_standing_at_rest_stands_the_target_at_its_own_rest(small, tall):
+    target, mapping = small
+    hip = skeleton().index("l_upleg")
+    assert tall[1][hip, 1] - NEUTRAL_REST[hip, 1] > 5  # standing on the floor, the hips are more than 5 cm higher
+    pelvis, feet = _pelvis_and_feet(target, mapping, _run(target, mapping, [tall], rest=tall)[0])
+    _, rest_p = target.rest_globals()
+    assert abs(pelvis[0] - rest_p[target.index(mapping.pelvis), 2]) < 0.01
+    _, neutral_feet = _pelvis_and_feet(target, mapping, _run(target, mapping, [zero_pose()])[0])
+    assert np.abs(feet - neutral_feet).max() < 0.5  # the feet are as high above the floor as a neutral performer's
+
+
+def test_a_long_legged_squat_lowers_the_pelvis_by_the_drop_times_the_ratio_of_hip_heights(small, tall):
+    target, mapping = small
+    squat = long_legs(pose_set()["squat"])
+    pelvis, _ = _pelvis_and_feet(target, mapping, _run(target, mapping, [tall, squat], rest=tall)[0])
+    root, hip = skeleton().index("root"), skeleton().index("l_upleg")
+    _, rest_p = target.rest_globals()
+    ratio = rest_p[target.index("thigh_l")][2] / tall[1][hip, 1]  # both hip heights are above the floor
+    assert ratio < 0.85  # the target is 0.9 of neutral MHR, so shorter still beside this performer
+    drop = squat[1][root, 1] - tall[1][root, 1]
+    assert drop < -20
+    assert pelvis[1] - pelvis[0] == pytest.approx(ratio * drop, abs=1e-6)
+
+
+@pytest.mark.parametrize("name", ["small", "metahuman"])
+def test_a_long_legged_performers_segments_follow_the_source(small, tall, name):
+    target, mapping = small if name == "small" else (build_target(metahuman_spec()), METAHUMAN)
+    poses = [long_legs(pose) for pose in list(pose_set().values()) + walk()]
+    motion, positions = _run(target, mapping, poses, rest=tall)
+    worst = segment_angles(target, mapping, motion, positions)
+    assert max(worst.values()) < 0.5, worst
+
+
+def turned(pose, joint: str, local: Rotation):
+    """The pose with one joint's frame turned by a fixed rotation in its own frame, its position unchanged:
+    how a performer's scales can change a joint's rest rotation."""
+    rotations = pose[0].copy()
+    j = skeleton().index(joint)
+    rotations[j] = (Rotation.from_quat(rotations[j]) * local).as_quat()
+    return rotations, pose[1].copy()
+
+
+def test_a_performer_whose_rest_turns_a_leg_joint_still_has_every_segment_follow(small):
+    target, mapping = small
+    knee = Rotation.from_quat(NEUTRAL_ROTATIONS[skeleton().index("l_lowleg")])
+    local = knee.inv() * about((1, 0, 0), 17) * knee  # 17 degrees about the knee's hinge axis, in the joint's frame
+    poses = [turned(pose, "l_lowleg", local) for pose in list(pose_set().values()) + walk()]
+    motion, positions = _run(target, mapping, poses, rest=turned(zero_pose(), "l_lowleg", local))
+    worst = segment_angles(target, mapping, motion, positions)
+    assert max(worst.values()) < 0.5, worst

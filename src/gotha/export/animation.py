@@ -44,8 +44,9 @@ def resample(rotations: np.ndarray, translation: np.ndarray, rate: Fraction, new
     return new_rotations, new_translation
 
 
-def load_body(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    """The solve's global joint rotations (T, J, 4) and positions (T, J, 3)."""
+def load_body(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """The solve's global joint rotations (T, J, 4) and positions (T, J, 3), and the performer's rest
+    joint rotations (J, 4) and positions (J, 3)."""
     if not path.is_file():
         raise GothaError("solve_missing", f"The take has not been solved: {path} does not exist.")
     joints = len(mhr.skeleton().names)
@@ -53,14 +54,21 @@ def load_body(path: Path) -> tuple[np.ndarray, np.ndarray]:
         with np.load(path) as data:
             rotations = data["joint_rotations"].astype(np.float64)
             positions = data["joint_positions"].astype(np.float64)
+            rest_rotations = data["rest_joint_rotations"].astype(np.float64)
+            rest_positions = data["rest_joint_positions"].astype(np.float64)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         raise GothaError("solve_invalid", f"{path} cannot be read: {error!r}") from error
     if rotations.shape[1:] != (joints, 4) or positions.shape != rotations.shape[:2] + (3,) or not len(rotations):
         raise GothaError("solve_invalid", f"{path} holds rotations {rotations.shape} and positions {positions.shape}, not (T, {joints}, 4) and (T, {joints}, 3).")
-    norms = np.linalg.norm(rotations, axis=-1)
-    if not (np.all(np.isfinite(positions)) and np.all(np.abs(norms - 1) < 1e-3)):
+    if rest_rotations.shape != (joints, 4) or rest_positions.shape != (joints, 3):
+        raise GothaError(
+            "solve_invalid",
+            f"{path} holds rest rotations {rest_rotations.shape} and positions {rest_positions.shape}, not ({joints}, 4) and ({joints}, 3).",
+        )
+    norms = np.linalg.norm(np.concatenate([rotations.reshape(-1, 4), rest_rotations]), axis=-1)
+    if not (np.all(np.isfinite(positions)) and np.all(np.isfinite(rest_positions)) and np.all(np.abs(norms - 1) < 1e-3)):
         raise GothaError("solve_invalid", f"{path} holds non-finite positions or non-unit quaternions.")
-    return rotations, positions
+    return rotations, positions, rest_rotations, rest_positions
 
 
 def export_take(take: Take, skeleton: TargetSkeleton, progress: Callable[[float], None] | None = None) -> Path:
@@ -69,10 +77,10 @@ def export_take(take: Take, skeleton: TargetSkeleton, progress: Callable[[float]
         raise GothaError("solve_missing", f"The take in {take.folder} has no video, so it has no solve.")
     if not take.name or Path(take.name).name != take.name:
         raise GothaError("take_invalid", f"The take name {take.name!r} cannot be used as a file name.")
-    rotations, positions = load_body(take.solve_dir / BODY_FILE)
+    rotations, positions, rest_rotations, rest_positions = load_body(take.solve_dir / BODY_FILE)
     if progress:
         progress(0.1)
-    motion = retarget(skeleton, METAHUMAN, mhr.skeleton(), rotations, positions)
+    motion = retarget(skeleton, METAHUMAN, mhr.skeleton(), rest_rotations, rest_positions, rotations, positions)
     if progress:
         progress(0.6)
     rate = unreal_frame_rate(take.frame_rate)

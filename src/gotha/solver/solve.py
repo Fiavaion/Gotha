@@ -14,7 +14,7 @@ import numpy as np
 from gotha.errors import GothaError
 from gotha.models import ModelStore
 from gotha.solver.temporal import DEFAULT_CUTOFF_HZ, SHAPE_SCORE_THRESHOLD, smooth_take
-from gotha.solver.world import Skeleton, place_in_world
+from gotha.solver.world import Skeleton, place_in_world, rest_pose
 from gotha.take import Take
 from gotha.video import VideoReader
 
@@ -97,6 +97,7 @@ def solve_take(
         motion = smooth_take(model_params, shape_params, camera_translation, box_scores, float(take.frame_rate), cutoff_hz)
         skeleton = skeleton or MhrSkeleton(store, "cuda" if cuda else "cpu")
         rotations, positions = place_in_world(skeleton, motion.shape_params, motion.model_params, motion.camera_translation)
+        rest_rotations, rest_positions = rest_pose(skeleton, motion.shape_params, motion.model_params)
     except torch.OutOfMemoryError as error:
         raise GothaError("gpu_out_of_memory", f"The graphics card ran out of memory during the solve: {error}") from error
     finally:
@@ -107,6 +108,8 @@ def solve_take(
     arrays = {
         "joint_rotations": rotations.astype(np.float32),
         "joint_positions": positions.astype(np.float32),
+        "rest_joint_rotations": rest_rotations.astype(np.float32),
+        "rest_joint_positions": rest_positions.astype(np.float32),
         "model_params": motion.model_params.astype(np.float32),
         "raw_model_params": model_params,
         "shape_params": motion.shape_params.astype(np.float32),
