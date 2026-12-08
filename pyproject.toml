@@ -1,0 +1,14 @@
+[project]
+name = "gotha"
+version = "0.0.0"
+description = "Markerless motion capture from ordinary cameras to MetaHuman animation in Unreal Engine."
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

@@ -1,0 +1,31 @@
+# Private working files: never published
+.claude/
+CLAUDE.local.md
+notes/
+.scratch/
+/*PRD.md
+/*Research.md
+
+# Secrets
+.env
+.env.*
+
+# Model weights and footage: downloaded or recorded locally, never committed
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.engine
+*.mp4
+*.mov
+*.mkv
+*.avi
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
