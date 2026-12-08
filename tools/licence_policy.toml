@@ -1,0 +1,48 @@
+# Licence policy for tools/licence_check.py.
+# Patterns are regular expressions, matched case-insensitively anywhere in a licence string.
+# A licence is checked against `denied` first, then `allowed`. Anything on neither list fails.
+
+allowed = [
+  '(?<![A-Za-z])MIT(?![A-Za-z])',
+  'BSD',
+  'Apache',
+  '(?<![A-Za-z])ISC(?![A-Za-z])',
+  'Zlib',
+  '(?<![A-Za-z])PSF',
+  'Python Software Foundation',
+  'Python-2\.0',
+  'Unlicense',
+  'CC0',
+  'HPND',
+  'Historical Permission Notice',
+  'MPL',
+  'Mozilla Public',
+  'LGPL',
+  'Lesser General Public',
+  'Public Domain',
+  'BSL-1\.0',
+  'Boost Software',
+]
+
+denied = [
+  'AGPL',
+  'Affero',
+  '(?<![A-Za-z])GPL',
+  '(?<!Lesser )(?<!Library )General Public License',
+  'CC-BY-NC',
+  'non-?commercial',
+  'research[- ]only',
+]
+
+# Per-package exceptions, keyed by normalised distribution name (lower case, runs of - _ . become -).
+# `licence` is what the package is really under; `reason` says why the metadata is not enough.
+#
+# Example:
+# [exceptions.some-package]
+# licence = "NVIDIA Software License Agreement (proprietary, redistributable)"
+# reason = "Metadata names no licence; the wheel ships the agreement that allows redistribution."
+[exceptions]
+
+# Models whose manifest licence is custom, keyed by model id. `licence` must equal the manifest
+# licence exactly, so a changed licence needs a fresh decision. `reason` records who accepted it and why.
+[models.accepted]
