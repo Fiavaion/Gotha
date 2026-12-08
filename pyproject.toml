@@ -8,8 +8,11 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
     "numpy>=2.0",
+    "onnxruntime-gpu>=1.27",
     "opencv-python-headless>=4.10",
     "PySide6-Essentials>=6.8; sys_platform == 'win32'",
+    "torch>=2.9",
+    "torchvision>=0.24",
 ]
 
 [project.scripts]
@@ -30,3 +33,12 @@ dev = [
     "pytest>=9.2.0",
     "pytest-qt>=4.5.0",
 ]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130" }]
+torchvision = [{ index = "pytorch-cu130" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
