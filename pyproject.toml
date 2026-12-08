@@ -11,6 +11,7 @@ dependencies = [
     "onnxruntime-gpu>=1.27",
     "opencv-python-headless>=4.10",
     "PySide6-Essentials>=6.8; sys_platform == 'win32'",
+    "scipy>=1.17.1",
     "torch>=2.9",
     "torchvision>=0.24",
 ]
