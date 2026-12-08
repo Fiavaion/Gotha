@@ -1,4 +1,4 @@
-"""Model store additions for SAM 3D Body: folder members, Hugging Face authorisation, git blob pins."""
+"""Model store additions for SAM 3D Body: folder members, Hugging Face authorisation, git blob and LFS pointer pins."""
 
 import hashlib
 import http.server
@@ -16,6 +16,7 @@ from gotha.models.store import _tree_sha256_of
 TOKEN = "hf_secretSECRETsecret123"
 CODE = {"pkg/__init__.py": b"VALUE = 1\n", "pkg/sub/mod.py": b"def f():\n    return 2\n", "pkg/data.txt": b"x"}
 CONFIG = b"MODEL:\n  IMAGE_SIZE: [512, 512]\n"
+WEIGHTS = bytes(range(256)) * 40
 
 
 def _sha(data: bytes) -> str:
@@ -24,6 +25,12 @@ def _sha(data: bytes) -> str:
 
 def _blob(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _lfs_pointer_blob(data: bytes) -> str:
+    """What Hugging Face publishes as the id of an LFS file: the git blob id of its pointer file."""
+    pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n" % (_sha(data).encode(), len(data))
+    return _blob(pointer)
 
 
 def _code_zip(extra: dict[str, bytes] | None = None) -> bytes:
@@ -155,7 +162,7 @@ def test_an_archive_whose_tree_differs_is_not_installed(tmp_path, server):
     with pytest.raises(GothaError) as error:
         store.fetch("code")
     assert error.value.code == "model_hash_mismatch"
-    assert list((store.root / "code").iterdir()) == []
+    assert not (store.root / "code").exists()
 
 
 def test_a_shared_tree_is_used_only_when_its_hash_matches(code_store, tmp_path):
@@ -164,6 +171,38 @@ def test_a_shared_tree_is_used_only_when_its_hash_matches(code_store, tmp_path):
     assert shared.is_installed("code")
     (code_store.root / "code" / "pkg" / "data.txt").write_bytes(b"y")
     assert not ModelStore(tmp_path / "empty", shared=code_store.root, manifest=tmp_path / "manifest.json").is_installed("code")
+
+
+@pytest.fixture
+def lfs(tmp_path, server):
+    server.state["files"]["/model.ckpt"] = WEIGHTS
+    entry = {"url": f"{server.base}/model.ckpt", "lfs_pointer_sha1": _lfs_pointer_blob(WEIGHTS), "size": len(WEIGHTS), "path": "model.ckpt"}
+    store = ModelStore(tmp_path / "models", manifest=_manifest(tmp_path, [_model("weights", [entry])]))
+    store.accept_licence("weights")
+    return store
+
+
+def test_an_lfs_pointer_pin_verifies_the_download_and_the_stored_file(lfs):
+    lfs.fetch("weights")
+    assert lfs.verified_path("weights", "model.ckpt").read_bytes() == WEIGHTS
+    assert lfs.sha256("weights", "model.ckpt") == _lfs_pointer_blob(WEIGHTS)
+
+
+@pytest.mark.parametrize("served", [WEIGHTS[:-1] + b"x", WEIGHTS + b"x", WEIGHTS[:-1]], ids=["content", "longer", "shorter"])
+def test_an_lfs_pointer_pin_rejects_other_content_or_size(lfs, server, served):
+    server.state["files"]["/model.ckpt"] = served
+    with pytest.raises(GothaError) as error:
+        lfs.fetch("weights")
+    assert error.value.code == "model_hash_mismatch"
+    assert not (lfs.root / "weights").exists()
+
+
+def test_an_lfs_pointer_pin_rejects_a_changed_stored_file_before_use(lfs):
+    lfs.fetch("weights")
+    (lfs.root / "weights" / "model.ckpt").write_bytes(WEIGHTS + b"x")
+    with pytest.raises(GothaError) as error:
+        lfs.verified_path("weights", "model.ckpt")
+    assert error.value.code == "model_unsupported"
 
 
 def test_a_git_blob_pin_verifies_the_download(gated, server):
@@ -202,6 +241,7 @@ def test_a_refusal_maps_to_access_denied_and_names_the_access_page(gated, server
         gated.fetch("gated", token=TOKEN)
     assert error.value.code == "model_access_denied"
     assert "https://huggingface.co/example/gated" in error.value.message
+    assert not (gated.root / "gated").exists()  # nothing left behind, not even an empty folder
 
 
 def test_no_token_at_all_raises_token_missing_before_any_request(gated, server):
@@ -227,6 +267,9 @@ def test_the_token_is_in_no_exception_text(gated, server):
     {"sha256": None},
     {"sha256": "a" * 64, "git_sha1": "b" * 40},
     {"git_sha1": "b" * 39},
+    {"sha256": None, "lfs_pointer_sha1": "b" * 39},
+    {"lfs_pointer_sha1": "b" * 40},
+    {"sha256": None, "lfs_pointer_sha1": "b" * 40, "size": None},
     {"member": "repo/pkg/", "member_sha256": "c" * 64},
     {"member": "repo/file.bin", "tree_sha256": "c" * 64},
     {"tree_sha256": "c" * 64},

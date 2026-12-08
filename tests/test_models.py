@@ -116,7 +116,7 @@ def test_hash_mismatch_removes_the_file(tmp_path, server):
         store.fetch("toy")
     assert error.value.code == "model_hash_mismatch"
     assert not store.is_installed("toy")
-    assert list((store.root / "toy").iterdir()) == []
+    assert not (store.root / "toy").exists()  # no partial file and no empty folder
 
 
 def test_corrupt_download_is_rejected(toy, server):
@@ -125,7 +125,7 @@ def test_corrupt_download_is_rejected(toy, server):
     with pytest.raises(GothaError) as error:
         toy.fetch("toy")
     assert error.value.code == "model_hash_mismatch"
-    assert list((toy.root / "toy").iterdir()) == []
+    assert not (toy.root / "toy").exists()
 
 
 def test_download_error(toy, server):

@@ -67,6 +67,28 @@
           "path": "sam_3d_body"
         }
       ]
+    },
+    {
+      "id": "sam-3d-body-vith",
+      "description": "SAM 3D Body ViT-H weights and model configuration from the gated Hugging Face repository facebook/sam-3d-body-vith at revision f7f4ba4f67739e297f291639afb7c59041745367.",
+      "licence": "SAM License",
+      "licence_url": "https://huggingface.co/facebook/sam-3d-body-vith/blob/f7f4ba4f67739e297f291639afb7c59041745367/LICENSE",
+      "training_data_note": "Weights released by Meta under the SAM License, which permits commercial use and redistribution with conditions. Access is gated: each user requests it with their own Hugging Face account.",
+      "hf_access_page": "https://huggingface.co/facebook/sam-3d-body-vith",
+      "files": [
+        {
+          "url": "https://huggingface.co/facebook/sam-3d-body-vith/resolve/f7f4ba4f67739e297f291639afb7c59041745367/model.ckpt",
+          "lfs_pointer_sha1": "310f320463da28625318e171a286e052f7eaa6df",
+          "size": 1691205237,
+          "path": "model.ckpt"
+        },
+        {
+          "url": "https://huggingface.co/facebook/sam-3d-body-vith/resolve/f7f4ba4f67739e297f291639afb7c59041745367/model_config.yaml",
+          "git_sha1": "47c518dfaca26dd28ab3bf94f9f76a9bc7763d50",
+          "size": 1486,
+          "path": "model_config.yaml"
+        }
+      ]
     }
   ]
 }

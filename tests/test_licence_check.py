@@ -150,4 +150,4 @@ def test_cli_exits_1_for_a_banned_model(tmp_path, capsys):
 def test_real_environment_and_manifest_are_clean():
     summary, violations = licence_check.run()
     assert violations == []
-    assert "packages" in summary and "models checked" in summary
+    assert "packages" in summary and "5 models checked" in summary
