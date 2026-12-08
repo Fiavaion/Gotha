@@ -41,7 +41,7 @@ def test_each_model_shows_its_description_licence_training_data_and_size(dialog)
     assert "Apache-2.0" in first.licence.text() and "https://example.org/licence/" in first.licence.text()
     assert first.training.text() == "Training data: Public data."
     assert first.size.text() == "Download size: 0 MB"
-    assert len(dialog.boxes) == 2
+    assert len(dialog.boxes) == 5
 
 
 def test_the_licence_link_opens_in_the_browser(dialog, monkeypatch):

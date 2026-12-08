@@ -39,7 +39,7 @@ def message(code: str) -> str:
             "The keypoints of this take cannot be read. Use Take > Find keypoints to create them again."
         ),
         "licence_not_accepted": QCoreApplication.translate("Errors", "The model licence has not been accepted. Accept it, then try again."),
-        "model_missing": QCoreApplication.translate("Errors", "A model file is not installed. Use Take > Find keypoints to download it."),
+        "model_missing": QCoreApplication.translate("Errors", "A model file is not installed. Run the step again from the Take menu to download it."),
         "model_unknown": QCoreApplication.translate("Errors", "Gotha does not know that model. Reinstall Gotha."),
         "model_unsupported": QCoreApplication.translate("Errors", "The installed model is not the one Gotha expects. Download the model again."),
         "manifest_invalid": QCoreApplication.translate("Errors", "The list of models is damaged. Reinstall Gotha."),

@@ -7,8 +7,17 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, QTimer, Qt
-from PySide6.QtGui import QAccessible, QAccessibleEvent, QAction, QActionGroup, QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QTimer, QUrl, Qt
+from PySide6.QtGui import (
+    QAccessible,
+    QAccessibleEvent,
+    QAction,
+    QActionGroup,
+    QCloseEvent,
+    QDesktopServices,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -25,12 +34,15 @@ from PySide6.QtWidgets import (
 )
 
 from gotha.errors import GothaError
+from gotha.export import export_take
 from gotha.ingest import import_video as ingest_video
 from gotha.keypoints import detect_keypoints
 from gotha.keypoints.detector import MODEL_ID as DETECTOR_MODEL
 from gotha.keypoints.pose import MODEL_ID as POSE_MODEL
 from gotha.models import Model, ModelStore
+from gotha.retarget import TargetSkeleton
 from gotha.skeleton import SkeletonAnimation
+from gotha.solver import SOLVE_MODELS, solve_take
 from gotha.take import Take
 from gotha.ui.errors import show_error
 from gotha.ui.i18n import current_language, set_language
@@ -38,13 +50,19 @@ from gotha.ui.jobs import Job, Stage
 from gotha.ui.library import create_take
 from gotha.ui.licence_dialog import LicenceDialog
 from gotha.ui.skeleton_view import SkeletonView
+from gotha.ui.solved import SolveFacts, has_solve, load_animation, load_facts
 from gotha.ui.video_view import VideoView
+from gotha.unreal.metahuman import metahuman_skeleton
 from gotha.video import VideoReader
 
 _MIN_TARGET = 24
-_REQUIRED_MODELS = (DETECTOR_MODEL, POSE_MODEL)
+_KEYPOINT_MODELS = (DETECTOR_MODEL, POSE_MODEL)
 
 Detect = Callable[..., None]
+Solve = Callable[..., None]
+Skeleton = Callable[..., TargetSkeleton]
+Export = Callable[..., Path]
+Step = tuple[tuple[str, ...], Callable[[Take], list[Stage]]]  # the models a step needs, and its stages
 
 
 class MainWindow(QMainWindow):
@@ -53,15 +71,23 @@ class MainWindow(QMainWindow):
         parent: QWidget | None = None,
         store: ModelStore | None = None,
         detect: Detect = detect_keypoints,
+        solve: Solve = solve_take,
+        skeleton: Skeleton = metahuman_skeleton,
+        export: Export = export_take,
     ) -> None:
         super().__init__(parent)
         self._store = store or ModelStore()
         self._detect = detect
+        self._solve = solve
+        self._skeleton = skeleton
+        self._export = export
         self._take: Take | None = None
         self._job: Job | None = None
         self._created: Take | None = None  # a take this window made for the running job
         self._status = "ready"
         self._stage_name = ""
+        self._facts: SolveFacts | None = None  # the solve of the open take
+        self._exported: Path | None = None  # what the running or last job exported
         self._reader: VideoReader | None = None
         self._frame_count = 0
         self._playing = False
@@ -108,7 +134,15 @@ class MainWindow(QMainWindow):
         self.cancel_button.setMinimumSize(96, _MIN_TARGET)
         self.cancel_button.clicked.connect(self.cancel_job)
         bar = self.statusBar()
-        bar.addWidget(self.status_label, 1)
+        self.summary_label = QLabel()
+        messages = QWidget()  # the status above the solve summary, each wrapping in a narrow window
+        lines = QVBoxLayout(messages)
+        lines.setContentsMargins(0, 0, 0, 0)
+        for label in (self.status_label, self.summary_label):
+            label.setWordWrap(True)
+            label.setMinimumWidth(0)
+            lines.addWidget(label)
+        bar.addWidget(messages, 1)
         bar.addPermanentWidget(self.progress_bar)
         bar.addPermanentWidget(self.cancel_button)
         self.setTabOrder(self.slider, self.cancel_button)
@@ -132,11 +166,17 @@ class MainWindow(QMainWindow):
         self.quit_action.setShortcut(QKeySequence("Ctrl+Q"))
         self.about_action = QAction(self)
         self.keypoints_action = QAction(self)
+        self.solve_action = QAction(self)
+        self.export_action = QAction(self)
+        self.open_export_action = QAction(self)
         self.cancel_action = QAction(self)
         self.cancel_action.setShortcut(QKeySequence(Qt.Key.Key_Escape))
         self.import_action.triggered.connect(self._ask_import)
         self.open_action.triggered.connect(self._ask_open_take)
         self.keypoints_action.triggered.connect(self.find_keypoints)
+        self.solve_action.triggered.connect(self.solve)
+        self.export_action.triggered.connect(self.export_fbx)
+        self.open_export_action.triggered.connect(self.open_export_folder)
         self.cancel_action.triggered.connect(self.cancel_job)
         self.quit_action.triggered.connect(self.close)
         self.about_action.triggered.connect(self._show_about)
@@ -155,7 +195,11 @@ class MainWindow(QMainWindow):
         self.file_menu.addSeparator()
         self.file_menu.addAction(self.quit_action)
         self.take_menu = self.menuBar().addMenu("")
-        self.take_menu.addActions([self.keypoints_action, self.cancel_action])
+        self.take_menu.addActions([self.keypoints_action, self.solve_action, self.export_action])
+        self.take_menu.addSeparator()
+        self.take_menu.addAction(self.open_export_action)
+        self.take_menu.addSeparator()
+        self.take_menu.addAction(self.cancel_action)
         self.language_menu = self.menuBar().addMenu("")
         self.language_menu.addActions(list(self.language_actions.values()))
         self.help_menu = self.menuBar().addMenu("")
@@ -169,6 +213,9 @@ class MainWindow(QMainWindow):
         self.quit_action.setText(self.tr("&Quit"))
         self.take_menu.setTitle(self.tr("&Take"))
         self.keypoints_action.setText(self.tr("Find &keypoints"))
+        self.solve_action.setText(self.tr("&Solve"))
+        self.export_action.setText(self.tr("&Export FBX"))
+        self.open_export_action.setText(self.tr("&Open export folder"))
         self.cancel_action.setText(self.tr("&Cancel"))
         self.language_menu.setTitle(self.tr("&Language"))
         self.language_actions["en"].setText(self.tr("English"))
@@ -184,6 +231,7 @@ class MainWindow(QMainWindow):
         self.cancel_button.setAccessibleName(self.tr("Cancel"))
         self.cancel_button.setToolTip(self.tr("Stop the running job (Escape)"))
         self.status_label.setAccessibleName(self.tr("Status"))
+        self.summary_label.setAccessibleName(self.tr("Solve summary"))
         self._update_play_button()
         self._update_readout()
         self._update_status()
@@ -283,10 +331,12 @@ class MainWindow(QMainWindow):
         return self._job is not None
 
     def import_video(self, path: str | Path) -> None:
-        """Make a take in the library from the clip, import it and find its keypoints."""
+        """Make a take in the library from the clip, then import it, find its keypoints, solve it and export it."""
         path = Path(path)
-        downloads = self._licence_downloads()
-        if downloads is None:
+        # Nothing exists yet that a declined or failed licence screen could leave behind, so it comes first.
+        steps = self._pipeline_steps()
+        plan = self._plan(steps)
+        if plan is None:
             return
         try:
             take = create_take(path)
@@ -294,16 +344,12 @@ class MainWindow(QMainWindow):
             show_error(self, error.code, error.message)
             return
         self._created = take
-        stages = [
-            Stage(
-                self.tr("Importing video"),
-                lambda progress: ingest_video(take, path, progress=progress),
-                lambda: self._show_take(take),
-            ),
-            *downloads,
-            self._keypoints_stage(take),
-        ]
-        self._start(stages)
+        ingest = Stage(
+            self.tr("Importing video"),
+            lambda progress: ingest_video(take, path, progress=progress),
+            lambda: self._show_take(take),
+        )
+        self._start([ingest, *self._stages(take, plan, steps)])
 
     def open_take(self, folder: str | Path) -> None:
         try:
@@ -315,43 +361,104 @@ class MainWindow(QMainWindow):
 
     def find_keypoints(self) -> None:
         """Find the keypoints of the open take's first camera."""
-        take = self._take
-        if take is None:
-            return
-        downloads = self._licence_downloads()
-        if downloads is None:
-            return
-        self._start([*downloads, self._keypoints_stage(take)])
+        self._run_steps([(_KEYPOINT_MODELS, self._keypoints_stages)])
+
+    def solve(self) -> None:
+        """Solve the open take from its keypoints."""
+        self._run_steps([(SOLVE_MODELS, self._solve_stages)])
+
+    def export_fbx(self) -> None:
+        """Export the open take's solve as an FBX for the MetaHuman skeleton."""
+        self._run_steps([((), self._export_stages)])
+
+    def open_export_folder(self) -> None:
+        if self._take is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._take.export_dir)))
 
     def cancel_job(self) -> None:
         if self._job is not None:
             self._job.cancel()
 
-    def _keypoints_stage(self, take: Take) -> Stage:
-        return Stage(
-            self.tr("Finding keypoints"),
-            lambda progress: self._detect(take, self._store, take.cameras[0].id, progress=progress),
-            lambda: self._show_take(take),
-        )
+    def _pipeline_steps(self) -> list[Step]:
+        return [
+            (_KEYPOINT_MODELS, self._keypoints_stages),
+            (SOLVE_MODELS, self._solve_stages),
+            ((), self._export_stages),
+        ]
 
-    def _licence_downloads(self) -> list[Stage] | None:
-        """Download stages for the models that are not installed, after the person accepts their licences.
+    def _run_steps(self, steps: list[Step]) -> None:
+        take = self._take
+        if take is None:
+            return
+        plan = self._plan(steps)
+        if plan is not None:
+            self._start(self._stages(take, plan, steps))
 
-        Returns None when they decline. This dialog is the only way the app reaches the network."""
-        missing = [m for m in map(self._store.model, _REQUIRED_MODELS) if not self._store.is_installed(m.id)]
-        if not missing:
-            return []
-        dialog = LicenceDialog(missing, self)
+    @staticmethod
+    def _stages(take: Take, plan: list[list[Stage]], steps: list[Step]) -> list[Stage]:
+        """For each step, the downloads of its missing models, then the stages the models are for."""
+        return [stage for downloads, (_, make) in zip(plan, steps) for stage in (*downloads, *make(take))]
+
+    def _keypoints_stages(self, take: Take) -> list[Stage]:
+        return [
+            Stage(
+                self.tr("Finding keypoints"),
+                lambda progress: self._detect(take, self._store, take.cameras[0].id, progress=progress),
+                lambda: self._show_take(take),
+            )
+        ]
+
+    def _solve_stages(self, take: Take) -> list[Stage]:
+        return [
+            Stage(
+                self.tr("Solving the body motion"),
+                lambda progress: self._solve(take, self._store, take.cameras[0].id, progress=progress),
+                lambda: self._show_take(take),
+            )
+        ]
+
+    def _export_stages(self, take: Take) -> list[Stage]:
+        skeletons: list[TargetSkeleton] = []
+        return [
+            Stage(
+                self.tr("Reading the MetaHuman skeleton from Unreal Engine (the first time takes about half a minute)"),
+                lambda progress: skeletons.append(self._skeleton(progress)),
+            ),
+            Stage(
+                self.tr("Exporting the FBX"),
+                lambda progress: self._export(take, skeletons[0], progress),
+                lambda: self._exported_stage_done(take),
+            ),
+        ]
+
+    def _plan(self, steps: list[Step]) -> list[list[Stage]] | None:
+        """Download stages for the models of each step that are not installed, after the person accepts their licences.
+
+        Returns None when they decline, or when a model is not in the manifest (after showing that error). This
+        dialog is the only way the app reaches the network."""
+        try:
+            missing = [
+                [self._store.model(model_id) for model_id in models if not self._store.is_installed(model_id)]
+                for models, _ in steps
+            ]
+        except GothaError as error:
+            show_error(self, error.code, error.message)
+            return None
+        needed = [model for group in missing for model in group]
+        if not needed:
+            return [[] for _ in steps]
+        dialog = LicenceDialog(needed, self)
         if dialog.exec() != LicenceDialog.DialogCode.Accepted:
             return None
-        for model in missing:
+        tokens = dialog.tokens()  # kept only in these stages, never stored
+        for model in needed:
             self._store.accept_licence(model.id)
-        return [self._download_stage(model) for model in missing]
+        return [[self._download_stage(model, tokens.get(model.id)) for model in group] for group in missing]
 
-    def _download_stage(self, model: Model) -> Stage:
+    def _download_stage(self, model: Model, token: str | None) -> Stage:
         return Stage(
             self.tr("Downloading {0}").format(model.id),
-            lambda progress: self._store.fetch(model.id, progress),
+            lambda progress: self._store.fetch(model.id, progress, token),
         )
 
     def _start(self, stages: list[Stage]) -> None:
@@ -363,6 +470,7 @@ class MainWindow(QMainWindow):
         job.cancelled.connect(self._cancelled)
         self._job = job
         self._status = "running"
+        self._exported = None
         self._stage_name = stages[0].name
         self.progress_bar.setValue(0)
         self._update_actions()
@@ -400,7 +508,8 @@ class MainWindow(QMainWindow):
         """Show the take's first camera, with its keypoints when they have been found."""
         self._close_reader()
         self._take = take
-        reader = keypoints = scores = None
+        reader = keypoints = scores = animation = None
+        self._facts = None
         if take.cameras:
             camera = take.cameras[0]
             try:
@@ -416,10 +525,22 @@ class MainWindow(QMainWindow):
                     except (OSError, ValueError, KeyError) as error:
                         show_error(self, "keypoints_unreadable", f"{found}: {error!r}")
         self._reader = reader
-        self.set_clip(reader, keypoints, scores)
+        if has_solve(take):
+            try:
+                animation, self._facts = load_animation(take), load_facts(take)
+            except GothaError as error:
+                show_error(self, error.code, error.message)
+        self.set_clip(reader, keypoints, scores, animation)
         if self._job is None:
             self._status = "ready"
         self._update_actions()
+
+    @staticmethod
+    def _exported_file(take: Take) -> Path:
+        return take.export_dir / f"{take.name}.fbx"
+
+    def _exported_stage_done(self, take: Take) -> None:
+        self._exported = self._exported_file(take)
 
     def _close_reader(self) -> None:
         if self._reader is not None:
@@ -431,26 +552,48 @@ class MainWindow(QMainWindow):
         busy = self.busy
         has_video = self._take is not None and bool(self._take.cameras)
         has_keypoints = has_video and (self._take.keypoints2d_dir / f"{self._take.cameras[0].id}.npz").is_file()
+        has_export = self._take is not None and self._exported_file(self._take).is_file()
         self.import_action.setEnabled(not busy)
         self.open_action.setEnabled(not busy)
         self.keypoints_action.setEnabled(not busy and has_video and not has_keypoints)
+        self.solve_action.setEnabled(not busy and has_keypoints)
+        self.export_action.setEnabled(not busy and has_video and has_solve(self._take))
+        self.open_export_action.setEnabled(has_export)
         self.cancel_action.setEnabled(busy)
         self.cancel_button.setVisible(busy)
         self.progress_bar.setVisible(busy)
         self._update_status()
 
     def _update_status(self) -> None:
-        text = {
-            "ready": self.tr("Ready"),
-            "running": self._stage_name,
-            "done": self.tr("Finished"),
-            "cancelled": self.tr("Cancelled"),
-            "failed": self.tr("Failed"),
-        }[self._status]
-        if text != self.status_label.text():
-            self.status_label.setText(text)
-            self.status_label.setAccessibleDescription(text)
-            QAccessible.updateAccessibility(QAccessibleEvent(self.status_label, QAccessible.Event.DescriptionChanged))
+        done = self.tr("Finished") if self._exported is None else self.tr("Exported {0}").format(self._exported)
+        self._announce(
+            self.status_label,
+            {
+                "ready": self.tr("Ready"),
+                "running": self._stage_name,
+                "done": done,
+                "cancelled": self.tr("Cancelled"),
+                "failed": self.tr("Failed"),
+            }[self._status],
+        )
+        self._announce(self.summary_label, self._summary())
+
+    def _summary(self) -> str:
+        facts = self._facts
+        if facts is None:
+            return ""
+        if facts.memory_gb is None:
+            return self.tr("Solved {0} frames in {1} s.").format(facts.frames, round(facts.seconds))
+        return self.tr("Solved {0} frames in {1} s. Peak graphics memory {2} GB.").format(
+            facts.frames, round(facts.seconds), f"{facts.memory_gb:.1f}"
+        )
+
+    @staticmethod
+    def _announce(label: QLabel, text: str) -> None:
+        if text != label.text():
+            label.setText(text)
+            label.setAccessibleDescription(text)
+            QAccessible.updateAccessibility(QAccessibleEvent(label, QAccessible.Event.DescriptionChanged))
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._job is not None:

@@ -85,8 +85,8 @@
     </message>
     <message>
         <location filename="../ui/errors.py" line="42"/>
-        <source>A model file is not installed. Use Take &gt; Find keypoints to download it.</source>
-        <translation>Níl comhad samhla suiteáilte. Úsáid Glacadh &gt; Aimsigh príomhphointí chun é a íoslódáil.</translation>
+        <source>A model file is not installed. Run the step again from the Take menu to download it.</source>
+        <translation>Níl comhad samhla suiteáilte. Rith an chéim arís ón roghchlár Glacadh chun é a íoslódáil.</translation>
     </message>
     <message>
         <location filename="../ui/errors.py" line="43"/>
@@ -161,25 +161,25 @@
     <message>
         <location filename="../ui/errors.py" line="61"/>
         <source>This model needs a Hugging Face access token. Request access on the model page named in the details, sign in to Hugging Face, then try again.</source>
-        <translation>Teastaíonn comhartha rochtana Hugging Face ón tsamhail seo. Iarr rochtain ar leathanach na samhla atá luaite sna mionsonraí, sínigh isteach i Hugging Face, agus bain triail eile as.</translation>
+        <translation>Teastaíonn ceadchomhartha rochtana Hugging Face ón tsamhail seo. Iarr rochtain ar leathanach na samhla atá luaite sna mionsonraí, sínigh isteach i Hugging Face, agus bain triail eile as.</translation>
     </message>
     <message>
-        <location filename="../ui/errors.py" line="53"/>
+        <location filename="../ui/errors.py" line="63"/>
         <source>Something went wrong. The details below may help.</source>
         <translation>Chuaigh rud éigin amú. B&apos;fhéidir go gcabhródh na mionsonraí thíos leat.</translation>
     </message>
     <message>
-        <location filename="../ui/errors.py" line="58"/>
+        <location filename="../ui/errors.py" line="68"/>
         <source>Gotha</source>
         <translation>Gotha</translation>
     </message>
     <message>
-        <location filename="../ui/errors.py" line="61"/>
+        <location filename="../ui/errors.py" line="71"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../ui/errors.py" line="62"/>
+        <location filename="../ui/errors.py" line="72"/>
         <source>Error</source>
         <translation>Earráid</translation>
     </message>
@@ -187,27 +187,32 @@
 <context>
     <name>LicenceDialog</name>
     <message>
-        <location filename="../ui/licence_dialog.py" line="85"/>
+        <location filename="../ui/licence_dialog.py" line="139"/>
         <source>Download models</source>
         <translation>Íoslódáil samhlacha</translation>
     </message>
     <message>
-        <location filename="../ui/licence_dialog.py" line="88"/>
-        <source>Gotha needs these models to find keypoints in video. They are downloaded once from the internet and kept on this computer. This is the only time Gotha uses the internet.</source>
-        <translation>Teastaíonn na samhlacha seo ó Gotha chun príomhphointí a aimsiú i bhfíseán. Íoslódáiltear uair amháin iad ón idirlíon agus coinnítear ar an ríomhaire seo iad. Is é seo an t-aon uair a úsáideann Gotha an t-idirlíon.</translation>
+        <location filename="../ui/licence_dialog.py" line="142"/>
+        <source>Gotha needs these models to find keypoints in video and to solve the body motion. They are downloaded once from the internet and kept on this computer. This is the only time Gotha uses the internet.</source>
+        <translation>Teastaíonn na samhlacha seo ó Gotha chun príomhphointí a aimsiú i bhfíseán agus chun gluaiseacht an choirp a réiteach. Íoslódáiltear uair amháin iad ón idirlíon agus coinnítear ar an ríomhaire seo iad. Is é seo an t-aon uair a úsáideann Gotha an t-idirlíon.</translation>
     </message>
     <message>
-        <location filename="../ui/licence_dialog.py" line="94"/>
+        <location filename="../ui/licence_dialog.py" line="147"/>
+        <source>Models to download</source>
+        <translation>Samhlacha le híoslódáil</translation>
+    </message>
+    <message>
+        <location filename="../ui/licence_dialog.py" line="150"/>
         <source>I accept these licences</source>
         <translation>Glacaim leis na ceadúnais seo</translation>
     </message>
     <message>
-        <location filename="../ui/licence_dialog.py" line="95"/>
+        <location filename="../ui/licence_dialog.py" line="151"/>
         <source>Download</source>
         <translation>Íoslódáil</translation>
     </message>
     <message>
-        <location filename="../ui/licence_dialog.py" line="96"/>
+        <location filename="../ui/licence_dialog.py" line="152"/>
         <source>Cancel</source>
         <translation>Cealaigh</translation>
     </message>
@@ -215,193 +220,243 @@
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../ui/main_window.py" line="165"/>
+        <location filename="../ui/main_window.py" line="209"/>
         <source>Gotha</source>
         <translation>Gotha</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="166"/>
+        <location filename="../ui/main_window.py" line="210"/>
         <source>&amp;File</source>
         <translation>&amp;Comhad</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="167"/>
+        <location filename="../ui/main_window.py" line="211"/>
         <source>&amp;Import video…</source>
         <translation>&amp;Iompórtáil físeán…</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="168"/>
+        <location filename="../ui/main_window.py" line="212"/>
         <source>&amp;Open take…</source>
         <translation>&amp;Oscail glacadh…</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="169"/>
+        <location filename="../ui/main_window.py" line="213"/>
         <source>&amp;Quit</source>
         <translation>&amp;Scoir</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="170"/>
+        <location filename="../ui/main_window.py" line="214"/>
         <source>&amp;Take</source>
         <translation>&amp;Glacadh</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="171"/>
+        <location filename="../ui/main_window.py" line="215"/>
         <source>Find &amp;keypoints</source>
         <translation>Aimsigh &amp;príomhphointí</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="172"/>
+        <location filename="../ui/main_window.py" line="216"/>
+        <source>&amp;Solve</source>
+        <translation>&amp;Réitigh</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="217"/>
+        <source>&amp;Export FBX</source>
+        <translation>&amp;Easpórtáil FBX</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="218"/>
+        <source>&amp;Open export folder</source>
+        <translation>&amp;Oscail an fillteán easpórtála</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="219"/>
         <source>&amp;Cancel</source>
         <translation>&amp;Cealaigh</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="173"/>
+        <location filename="../ui/main_window.py" line="220"/>
         <source>&amp;Language</source>
         <translation>&amp;Teanga</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="174"/>
+        <location filename="../ui/main_window.py" line="221"/>
         <source>English</source>
         <translation>English</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="175"/>
+        <location filename="../ui/main_window.py" line="222"/>
         <source>Gaeilge</source>
         <translation>Gaeilge</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="176"/>
+        <location filename="../ui/main_window.py" line="223"/>
         <source>&amp;Help</source>
         <translation>Ca&amp;bhair</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="177"/>
+        <location filename="../ui/main_window.py" line="224"/>
         <source>&amp;About Gotha</source>
         <translation>&amp;Maidir le Gotha</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="178"/>
+        <location filename="../ui/main_window.py" line="225"/>
         <source>Frame position</source>
         <translation>Suíomh an fhráma</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="179"/>
+        <location filename="../ui/main_window.py" line="226"/>
         <source>Drag to scrub through the clip</source>
         <translation>Tarraing chun bogadh tríd an ngearrthóg</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="180"/>
+        <location filename="../ui/main_window.py" line="227"/>
         <source>Current frame</source>
         <translation>An fráma reatha</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="181"/>
+        <location filename="../ui/main_window.py" line="228"/>
         <source>Playback controls</source>
         <translation>Rialtáin athsheanma</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="182"/>
+        <location filename="../ui/main_window.py" line="229"/>
         <source>Progress</source>
         <translation>Dul chun cinn</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="183"/>
-        <location filename="../ui/main_window.py" line="184"/>
+        <location filename="../ui/main_window.py" line="230"/>
+        <location filename="../ui/main_window.py" line="231"/>
         <source>Cancel</source>
         <translation>Cealaigh</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="185"/>
+        <location filename="../ui/main_window.py" line="232"/>
         <source>Stop the running job (Escape)</source>
         <translation>Stad an tasc atá ar siúl (Escape)</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="186"/>
+        <location filename="../ui/main_window.py" line="233"/>
         <source>Status</source>
         <translation>Stádas</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="250"/>
+        <location filename="../ui/main_window.py" line="234"/>
+        <source>Solve summary</source>
+        <translation>Achoimre ar an réiteach</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="298"/>
         <source>Pause</source>
         <translation>Cuir ar sos</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="250"/>
+        <location filename="../ui/main_window.py" line="298"/>
         <source>Play</source>
         <translation>Seinn</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="253"/>
+        <location filename="../ui/main_window.py" line="301"/>
         <source>Play or pause (Space)</source>
         <translation>Seinn nó cuir ar sos (Spás)</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="257"/>
+        <location filename="../ui/main_window.py" line="305"/>
         <source>No clip loaded</source>
         <translation>Níl aon ghearrthóg luchtaithe</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="259"/>
+        <location filename="../ui/main_window.py" line="307"/>
         <source>Frame {0} of {1}</source>
         <translation>Fráma {0} as {1}</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="269"/>
+        <location filename="../ui/main_window.py" line="317"/>
         <source>Import video</source>
         <translation>Iompórtáil físeán</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="271"/>
+        <location filename="../ui/main_window.py" line="319"/>
         <source>Video files (*.mp4 *.mov *.mkv *.avi *.m4v *.webm);;All files (*)</source>
         <translation>Comhaid físe (*.mp4 *.mov *.mkv *.avi *.m4v *.webm);;Gach comhad (*)</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="277"/>
+        <location filename="../ui/main_window.py" line="325"/>
         <source>Open take</source>
         <translation>Oscail glacadh</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="299"/>
+        <location filename="../ui/main_window.py" line="348"/>
         <source>Importing video</source>
         <translation>Físeán á iompórtáil</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="332"/>
+        <location filename="../ui/main_window.py" line="405"/>
         <source>Finding keypoints</source>
         <translation>Príomhphointí á n-aimsiú</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="353"/>
+        <location filename="../ui/main_window.py" line="414"/>
+        <source>Solving the body motion</source>
+        <translation>Gluaiseacht an choirp á réiteach</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="424"/>
+        <source>Reading the MetaHuman skeleton from Unreal Engine (the first time takes about half a minute)</source>
+        <translation>An cnámharlach MetaHuman á léamh ó Unreal Engine (tógann an chéad uair thart ar leathnóiméad)</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="428"/>
+        <source>Exporting the FBX</source>
+        <translation>An FBX á easpórtáil</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="460"/>
         <source>Downloading {0}</source>
         <translation>{0} á íoslódáil</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="444"/>
+        <location filename="../ui/main_window.py" line="568"/>
+        <source>Exported {0}</source>
+        <translation>Easpórtáilte: {0}</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="572"/>
         <source>Ready</source>
         <translation>Réidh</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="446"/>
+        <location filename="../ui/main_window.py" line="568"/>
         <source>Finished</source>
         <translation>Críochnaithe</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="447"/>
+        <location filename="../ui/main_window.py" line="575"/>
         <source>Cancelled</source>
         <translation>Cealaithe</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="448"/>
+        <location filename="../ui/main_window.py" line="576"/>
         <source>Failed</source>
         <translation>Theip air</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="466"/>
+        <location filename="../ui/main_window.py" line="586"/>
+        <source>Solved {0} frames in {1} s.</source>
+        <translation>Réitíodh {0} fráma i {1} s.</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="587"/>
+        <source>Solved {0} frames in {1} s. Peak graphics memory {2} GB.</source>
+        <translation>Réitíodh {0} fráma i {1} s. Uasmhéid cuimhne grafaicí: {2} GB.</translation>
+    </message>
+    <message>
+        <location filename="../ui/main_window.py" line="609"/>
         <source>About Gotha</source>
         <translation>Maidir le Gotha</translation>
     </message>
     <message>
-        <location filename="../ui/main_window.py" line="468"/>
+        <location filename="../ui/main_window.py" line="611"/>
         <source>Gotha turns video from cameras into body and hand animation for MetaHuman characters in Unreal Engine.</source>
         <translation>Athraíonn Gotha físeán ó cheamaraí ina bheochan choirp agus lámh do charachtair MetaHuman in Unreal Engine.</translation>
     </message>
@@ -419,7 +474,7 @@
         <translation>Cnámharlach 3T</translation>
     </message>
     <message>
-        <location filename="../ui/skeleton_view.py" line="90"/>
+        <location filename="../ui/skeleton_view.py" line="96"/>
         <source>Skeleton at frame {0} of {1}. Arrow keys orbit, plus and minus zoom, Home resets the view.</source>
         <translation>Cnámharlach ag fráma {0} as {1}. Rothlaíonn na heochracha saighde an radharc, zúmálann móide agus míneas, athshocraíonn Home an radharc.</translation>
     </message>
@@ -450,19 +505,39 @@
 <context>
     <name>_ModelBox</name>
     <message>
-        <location filename="../ui/licence_dialog.py" line="45"/>
+        <location filename="../ui/licence_dialog.py" line="70"/>
         <source>Licence: &lt;a href=&quot;{1}&quot;&gt;{0}&lt;/a&gt;</source>
         <translation>Ceadúnas: &lt;a href=&quot;{1}&quot;&gt;{0}&lt;/a&gt;</translation>
     </message>
     <message>
-        <location filename="../ui/licence_dialog.py" line="47"/>
+        <location filename="../ui/licence_dialog.py" line="72"/>
         <source>Training data: {0}</source>
         <translation>Sonraí oiliúna: {0}</translation>
     </message>
     <message>
-        <location filename="../ui/licence_dialog.py" line="49"/>
+        <location filename="../ui/licence_dialog.py" line="74"/>
         <source>Download size: {0} MB</source>
         <translation>Méid na híoslódála: {0} MB</translation>
+    </message>
+    <message>
+        <location filename="../ui/licence_dialog.py" line="78"/>
+        <source>Its publisher must approve your access before this model can be downloaded, and approval can take days. &lt;a href=&quot;{0}&quot;&gt;Request access on Hugging Face&lt;/a&gt;.</source>
+        <translation>Caithfidh a foilsitheoir do rochtain a cheadú sula bhféadfar an tsamhail seo a íoslódáil, agus is féidir go dtógfaidh an cead roinnt laethanta. &lt;a href=&quot;{0}&quot;&gt;Iarr rochtain ar Hugging Face&lt;/a&gt;.</translation>
+    </message>
+    <message>
+        <location filename="../ui/licence_dialog.py" line="82"/>
+        <source>Hugging Face access token (optional)</source>
+        <translation>Ceadchomhartha rochtana Hugging Face (roghnach)</translation>
+    </message>
+    <message>
+        <location filename="../ui/licence_dialog.py" line="83"/>
+        <source>Hugging Face access token for {0}</source>
+        <translation>Ceadchomhartha rochtana Hugging Face do {0}</translation>
+    </message>
+    <message>
+        <location filename="../ui/licence_dialog.py" line="85"/>
+        <source>Optional. Leave it empty to use the Hugging Face login on this computer. It is not saved.</source>
+        <translation>Roghnach. Fág folamh é chun logáil isteach Hugging Face an ríomhaire seo a úsáid. Ní shábháiltear é.</translation>
     </message>
 </context>
 </TS>

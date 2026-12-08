@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFrame,
     QLabel,
+    QLineEdit,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -34,10 +36,33 @@ class _ModelBox(QFrame):
         self.licence.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
         self.training = QLabel()
         self.size = QLabel()
+        labels = [self.description, self.licence, self.training, self.size]
+        self.access = self.token_label = self.token_field = None
+        if model.hf_access_page:
+            self.access = QLabel()
+            self.access.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            self.access.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
+            self.token_label = QLabel()
+            self.token_field = QLineEdit()
+            self.token_field.setEchoMode(QLineEdit.EchoMode.Password)
+            self.token_field.setMinimumHeight(24)
+            self.token_label.setBuddy(self.token_field)
+            labels.append(self.access)
         layout = QVBoxLayout(self)
-        for label in (self.description, self.licence, self.training, self.size):
+        for label in labels:
             label.setWordWrap(True)
             layout.addWidget(label)
+        if self.token_field is not None:
+            layout.addWidget(self.token_label)
+            layout.addWidget(self.token_field)
+
+    @property
+    def model(self) -> Model:
+        return self._model
+
+    def token(self) -> str | None:
+        """The access token the person typed, or None to use the Hugging Face login."""
+        return (self.token_field.text().strip() or None) if self.token_field is not None else None
 
     def retranslate(self) -> None:
         model = self._model
@@ -47,6 +72,19 @@ class _ModelBox(QFrame):
         self.training.setText(self.tr("Training data: {0}").format(model.training_data_note))
         megabytes = sum(f.size for f in model.files) / _MB
         self.size.setText(self.tr("Download size: {0} MB").format(f"{megabytes:.0f}"))
+        if self.access is not None:
+            self.access.setText(
+                self.tr(
+                    "Its publisher must approve your access before this model can be downloaded, and approval can "
+                    'take days. <a href="{0}">Request access on Hugging Face</a>.'
+                ).format(escape(model.hf_access_page, quote=True))
+            )
+            self.token_label.setText(self.tr("Hugging Face access token (optional)"))
+            self.token_field.setAccessibleName(self.tr("Hugging Face access token for {0}").format(model.id))
+            self.token_field.setAccessibleDescription(
+                self.tr("Optional. Leave it empty to use the Hugging Face login on this computer. It is not saved.")
+            )
+            self.token_field.setToolTip(self.token_field.accessibleDescription())
         self.setAccessibleName(model.id)
         self.setAccessibleDescription(self.description.text())
 
@@ -58,6 +96,7 @@ class LicenceDialog(QDialog):
         super().__init__(parent)
         self.setModal(True)
         self.setMinimumWidth(520)
+        self.resize(560, 640)
         self.intro = QLabel()
         self.intro.setWordWrap(True)
         self.boxes = [_ModelBox(model, self) for model in models]
@@ -71,24 +110,41 @@ class LicenceDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
+        models = QWidget()
+        column = QVBoxLayout(models)
+        for box in self.boxes:
+            column.addWidget(box)
+        self.scroll = QScrollArea()  # five models are taller than a small screen
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidget(models)
+        self.scroll.setMinimumHeight(240)
         layout = QVBoxLayout(self)
         layout.addWidget(self.intro)
-        for box in self.boxes:
-            layout.addWidget(box)
+        layout.addWidget(self.scroll, 1)
         layout.addWidget(self.accept_box)
         layout.addWidget(buttons)
+        fields = [box.token_field for box in self.boxes if box.token_field is not None]
+        for field, following in zip(fields, [*fields[1:], self.accept_box]):
+            self.setTabOrder(field, following)
         self.setTabOrder(self.accept_box, self.download_button)
         self.setTabOrder(self.download_button, self.cancel_button)
         self.retranslate()
+
+    def tokens(self) -> dict[str, str]:
+        """The access tokens that were typed, by model id."""
+        return {box.model.id: token for box in self.boxes if (token := box.token())}
 
     def retranslate(self) -> None:
         self.setWindowTitle(self.tr("Download models"))
         self.intro.setText(
             self.tr(
-                "Gotha needs these models to find keypoints in video. They are downloaded once from the "
-                "internet and kept on this computer. This is the only time Gotha uses the internet."
+                "Gotha needs these models to find keypoints in video and to solve the body motion. They are "
+                "downloaded once from the internet and kept on this computer. This is the only time Gotha uses "
+                "the internet."
             )
         )
+        self.scroll.setAccessibleName(self.tr("Models to download"))
         for box in self.boxes:
             box.retranslate()
         self.accept_box.setText(self.tr("I accept these licences"))

@@ -8,8 +8,8 @@ import numpy as np
 import torch
 
 from gotha.models import ModelStore
+from gotha.solver.model_ids import MHR as MODEL_ID
 
-MODEL_ID = "mhr-lod1-torchscript"
 FILE = "mhr_model.pt"
 EXPRESSION_COUNT = 72
 

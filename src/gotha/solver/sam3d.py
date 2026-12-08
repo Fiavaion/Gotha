@@ -20,10 +20,10 @@ import torch
 from gotha.errors import GothaError
 from gotha.models import ModelStore
 from gotha.solver import body_model, stand_ins
+from gotha.solver.model_ids import SAM3D_CODE as CODE_ID
+from gotha.solver.model_ids import SAM3D_WEIGHTS as WEIGHTS_ID
 
-CODE_ID = "sam-3d-body-code"
 CODE_DIR = "sam_3d_body"
-WEIGHTS_ID = "sam-3d-body-vith"
 _PRECISION = {torch.float32: "fp32", torch.float16: "fp16", torch.bfloat16: "bf16"}
 
 

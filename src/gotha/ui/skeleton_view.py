@@ -58,14 +58,14 @@ class SkeletonView(QWidget):
         self._yaw, self._pitch = _HOME_YAW, _HOME_PITCH
         if animation is not None:
             self._frame_animation(animation)
+            self._follow()
         self._update_description()
         self.update()
 
     def _frame_animation(self, animation: SkeletonAnimation) -> None:
         points = animation.positions.reshape(-1, 3)
-        low, high = points.min(axis=0), points.max(axis=0)
-        self._target = (low + high) / 2
-        radius = max(float(np.linalg.norm(high - low)) / 2, 1.0)
+        size = np.linalg.norm(animation.positions.max(axis=1) - animation.positions.min(axis=1), axis=1)
+        radius = max(float(size.max()) / 2, 1.0)  # the largest pose, wherever it is
         self._home_distance = self._distance = radius / math.sin(_FOV / 2) * 1.1
         reach = max(np.abs(points[:, [0, 2]]).max(), 2 * _GRID_STEP)
         half = math.ceil(reach / _GRID_STEP) * _GRID_STEP
@@ -79,8 +79,14 @@ class SkeletonView(QWidget):
         if self._animation is not None:
             index = min(index, self._animation.frame_count - 1)
         self._index = index
+        self._follow()
         self._update_description()
         self.update()
+
+    def _follow(self) -> None:
+        """Keep the pose in the middle of the view, however far the performer has moved."""
+        joints = self._animation.positions[self._index]
+        self._target = (joints.min(axis=0) + joints.max(axis=0)) / 2
 
     def _update_description(self) -> None:
         if self._animation is None:

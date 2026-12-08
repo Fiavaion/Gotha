@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 
+from gotha.skeleton import SkeletonAnimation
 from gotha.ui.skeleton_view import SkeletonView
 from gotha.ui.video_view import LEFT_COLOR, RIGHT_COLOR, VideoView
 
@@ -121,3 +122,17 @@ def test_skeleton_view_mouse_drag_orbits(qtbot, animation):
     qtbot.mouseMove(view, QPoint(240, 210))
     qtbot.mouseRelease(view, Qt.MouseButton.LeftButton, pos=QPoint(240, 210))
     assert view.grab().toImage() != before
+
+
+def test_skeleton_view_keeps_a_far_travelling_pose_in_the_middle(qtbot, animation):
+    positions = animation.positions.copy()
+    positions[:, :, 2] += np.linspace(0, 1000, len(positions))[:, None]  # walks 10 m away
+    view = SkeletonView()
+    qtbot.addWidget(view)
+    view.resize(400, 400)
+    view.set_animation(SkeletonAnimation(animation.joint_names, animation.parents, positions, animation.fps))
+    view.set_frame(len(positions) - 1)
+    image = view.grab().toImage()
+    bone = (120, 220, 255)
+    ys = [y for x in range(400) for y in range(400) if image.pixelColor(x, y).getRgb()[:3] == bone]
+    assert ys and min(ys) > 10 and max(ys) < 390 and np.ptp(ys) > 100

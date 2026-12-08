@@ -9,17 +9,18 @@ from gotha.ui.main_window import MainWindow
 TIMEOUT = 30000
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def errors(monkeypatch):
+    """The error codes shown. A real message box is modal and would block the test."""
     shown = []
     monkeypatch.setattr("gotha.ui.main_window.show_error", lambda parent, code, detail: shown.append(code))
     return shown
 
 
 @pytest.fixture
-def make_window(qtbot, store, detect):
+def make_window(qtbot, store, detect, solve, skeleton, export):
     def make(model_store=None):
-        window = MainWindow(store=model_store or store, detect=detect)
+        window = MainWindow(store=model_store or store, detect=detect, solve=solve, skeleton=skeleton, export=export)
         qtbot.addWidget(window)
         window.show()
         return window
@@ -57,7 +58,7 @@ def test_import_shows_the_video_and_then_the_overlay(qtbot, window, detect, clip
     detect.release.set()
     idle(qtbot, window)
     assert has_overlay(window)
-    assert window.status_label.text() == "Finished"
+    assert window.status_label.text() == f"Exported {library / 'cfr' / 'export' / 'cfr.fbx'}"
     assert not window.cancel_button.isVisible() and not window.progress_bar.isVisible()
 
     folder = library / "cfr"
@@ -194,13 +195,14 @@ class TestLicence:
 
         def accept(dialog):
             shown.append([box.description.text() for box in dialog.boxes])
+            dialog.boxes[-1].token_field.setText(server.token)
             return LicenceDialog.DialogCode.Accepted
 
         monkeypatch.setattr(LicenceDialog, "exec", accept)
         window = make_window(store)
         window.import_video(clips["cfr"])
         idle(qtbot, window)
-        assert len(shown) == 1 and len(shown[0]) == 2
+        assert len(shown) == 1 and len(shown[0]) == 5
         assert all(store.licence_accepted(model_id) and store.is_installed(model_id) for model_id in store.manifest)
         assert sorted(server.requests) == sorted(f"/{model_id}" for model_id in store.manifest)
         assert has_overlay(window)
