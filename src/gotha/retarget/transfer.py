@@ -2,15 +2,21 @@
 
 For a bone b mapped to source joint s, with every rotation in target model space:
 
-    G_b(t) = R_s(t) @ C_b,    C_b = R_s(rest)^T @ A_b @ G_b(rest)
+    G_b(t) = S_b(t) @ R_s(t) @ C_b,    C_b = R_s(rest)^T @ A_b @ G_b(rest)
 
 R_s(rest) is the joint's rotation in the performer's own rest skeleton, which the solve stores
 with the take, because the performer's scales change both its joint positions and some of its
 rotations. A_b turns the rest bone so that its chord and secondary vector lie along the
-source's in that rest skeleton. From there the bone turns rigidly with its source joint. The
-interior spine bones then swing so that each one points at the place the same fraction of the
-way along the source spine curve, because the two spines have different joint counts and
-spacing. The pelvis moves with the source root's motion away from the performer's rest, scaled
+source's in that rest skeleton. From there the bone turns rigidly with its source joint, and
+S_b(t), the smallest rotation that does so, swings it so that its chord points along the source
+chord in that frame: the direction comes from the solved joint positions and the twist from the
+joint's rotation. A source chord need not be rigid with the joint the bone follows (the foot
+follows the subtalar joint, but its chord ends past the transverse tarsal joint). S_b is the
+identity for a bone whose chord ends at an axis of its own frame, for a bone that shares its
+chord with an earlier bone but follows another joint (the toes), and where the source chord has
+almost no length. The interior spine bones instead swing so that each one points at the place
+the same fraction of the way along the source spine curve, because the two spines have
+different joint counts and spacing. The pelvis moves with the source root's motion away from the performer's rest, scaled
 by the ratio of the two rest hip heights so the feet stay on the floor. Every other translation,
 and every unmapped bone, keeps the target rest pose.
 """
@@ -140,6 +146,22 @@ def retarget(
     fractions = np.concatenate([[0.0], np.cumsum(lengths)]) / lengths.sum()
     spine_scale = lengths.sum() / np.linalg.norm(np.diff(source_rest_p[source_chain], axis=0), axis=1).sum()
     curve = source_p[:, source_chain]
+    bent = set(mapping.spine[0][1:-1])
+    followers = {}  # chord -> the joint of the first bone with that chord
+    chords = {}  # bone -> (its chord's direction in its own frame, the source chord, which of its frames to swing)
+    for rule in mapping.rules:
+        if rule.chord is None or not isinstance(rule.chord[1], str) or rule.bone in bent:
+            continue
+        if followers.setdefault(rule.chord, rule.joint) != rule.joint:
+            continue
+        bone = target.index(rule.bone)
+        start, end = (source.index(name) for name in rule.source_chord)
+        source_chord = source_p[:, end] - source_p[:, start]
+        rest_length = np.linalg.norm(source_rest_p[end] - source_rest_p[start])
+        chords[bone] = (
+            _unit(rest_R[bone].T @ (rest_p[target.index(rule.chord[1])] - rest_p[target.index(rule.chord[0])])),
+            source_chord, np.linalg.norm(source_chord, axis=-1) > 1e-3 * rest_length,
+        )
     aims = {}  # bone -> (its direction to the next spine bone in its own frame, where that bone should be, from the pelvis)
     for k in range(1, len(chain) - 1):
         bone, child = chain[k], chain[k + 1]
@@ -164,6 +186,10 @@ def retarget(
         if bone in offsets:
             joint, offset = offsets[bone]
             global_R[:, bone] = source_R[:, joint] @ offset
+            if bone in chords:
+                direction, chord, long_enough = chords[bone]
+                swing = _swing(global_R[long_enough, bone] @ direction, chord[long_enough])
+                global_R[long_enough, bone] = swing @ global_R[long_enough, bone]
             if bone in aims:
                 direction, point = aims[bone]
                 swing = _swing(global_R[:, bone] @ direction, global_p[:, pelvis] + point - global_p[:, bone])

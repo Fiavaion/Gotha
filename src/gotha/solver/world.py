@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from gotha.solver.temporal import SCALES
+from gotha.solver.parameters import PROPORTIONS
 
 # (shape (B, 45), model parameters (B, 204)) -> skeleton state (B, 127, 8): translation in cm, xyzw quaternion, scale
 Skeleton = Callable[[np.ndarray, np.ndarray], np.ndarray]
@@ -57,8 +57,9 @@ def place_in_world(
 def rest_pose(skeleton: Skeleton, shape: np.ndarray, model_params: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The performer's rest skeleton, standing on the floor of the world `place_in_world` uses: global joint
     rotations (127, 4) xyzw and positions (127, 3) in centimetres. It is the model with the take's shape and
-    locked scales and every other parameter zero, raised or lowered so its lowest body joint is SOLE_HEIGHT."""
+    locked proportions (bone lengths and scales) and every other parameter zero, raised or lowered so its
+    lowest body joint is SOLE_HEIGHT."""
     params = np.zeros_like(model_params[:1])
-    params[:, SCALES] = model_params[:1, SCALES]  # locked, so every frame's are the take's
+    params[:, PROPORTIONS] = model_params[:1, PROPORTIONS]  # locked, so every frame's are the take's
     state = skeleton(shape[None], params)[0]
     return state[:, 3:7], _stand(state[:, :3], state[WORLD_JOINT + 1:, 1].min())

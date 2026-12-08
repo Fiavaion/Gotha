@@ -30,6 +30,7 @@ class FakeBackend:
         index = len(self.frames)
         params = np.zeros(204, dtype=np.float32)
         params[6] = 0.01 * index
+        params[130] = 0.02 * index  # a bone length that the estimator gets slightly different in every frame
         params[136:] = 1.0
         return Prediction(
             np.full(45, 0.5, dtype=np.float32), params,
@@ -39,7 +40,7 @@ class FakeBackend:
 
 def fake_skeleton(shape, params):
     state = np.zeros((len(params), 127, 8))
-    state[:, 1:, 1] = np.linspace(90.0, 2.0, 126) + params[:, 6:7]
+    state[:, 1:, 1] = np.linspace(90.0, 2.0, 126) * (1.0 + params[:, 130:131]) + params[:, 6:7]  # 130 stretches it
     state[:, 1:, 0] = 4.0 * shape[:, :1] + params[:, 136:137]  # so the rest skeleton shows its shape and scales
     state[:, :, 6] = 1.0
     return state
@@ -90,13 +91,19 @@ def test_the_solve_writes_the_arrays_and_the_record(take, store):
         np.testing.assert_array_equal(body["joint_rotations"][..., 3], 1.0)
         assert float(body["focal_length"]) == pytest.approx(367.2)
         rest_params = np.zeros((1, 204))
-        rest_params[0, 136:] = 1.0  # the locked scales, every other parameter zero
+        locked = np.nanmedian(body["raw_model_params"][:, 130])  # every detected frame is confident here
+        assert np.ptp(body["raw_model_params"][~np.isnan(body["raw_model_params"][:, 0]), 130]) > 0.4  # raw stays raw
+        np.testing.assert_allclose(body["model_params"][:, 130], locked)
+        bones = np.diff(body["joint_positions"][:, 1:, 1], axis=1)
+        np.testing.assert_allclose(bones, np.tile(bones[:1], (FRAMES, 1)), atol=1e-4)  # one set of bone lengths
+        rest_params[0, 130] = locked
+        rest_params[0, 136:] = 1.0  # the locked proportions, every other parameter zero
         model = fake_skeleton(body["shape_params"][None], rest_params)[0]
         rest = body["rest_joint_positions"]
         np.testing.assert_array_equal(body["rest_joint_rotations"], model[:, 3:7])
         np.testing.assert_allclose(rest[1:, [0, 2]], model[1:, [0, 2]])
         np.testing.assert_allclose(rest[1:, 0], 4.0 * 0.5 + 1.0)  # the take's shape and scales
-        np.testing.assert_allclose(rest[1:, 1], model[1:, 1] + SOLE_HEIGHT - 2.0, atol=1e-5)  # standing on the floor
+        np.testing.assert_allclose(rest[1:, 1], model[1:, 1] + SOLE_HEIGHT - model[1:, 1].min(), atol=1e-5)  # on the floor
     record = json.loads((take.solve_dir / "body.json").read_text(encoding="utf-8"))
     assert set(record["models"]) == {"sam-3d-body-code", "mhr-lod1-torchscript"}
     assert record["models"]["mhr-lod1-torchscript"]["mhr_model.pt"] == store.sha256("mhr-lod1-torchscript", "mhr_model.pt")
@@ -104,7 +111,10 @@ def test_the_solve_writes_the_arrays_and_the_record(take, store):
     metrics = record["metrics"]
     assert metrics["frame_count"] == FRAMES and metrics["frames_solved"] == FRAMES - len(MISSING)
     assert metrics["elapsed_seconds"] > 0 and metrics["seconds_per_frame"] > 0
-    assert {"max_memory_allocated", "max_memory_reserved", "gpu_name", "gpu_total_memory", "vram_limit_gb", "torch"} <= metrics.keys()
+    assert {"max_memory_allocated", "max_memory_reserved", "gpu_name", "gpu_total_memory", "vram_limit_gb", "torch",
+            "device_memory_used_before_solve", "device_memory_used_peak"} <= metrics.keys()
+    if metrics["device_memory_used_peak"] is not None:  # with a graphics card
+        assert metrics["device_memory_used_peak"] >= metrics["device_memory_used_before_solve"] > 0
 
 
 def test_missing_keypoints_raise_keypoints_missing(take, store):
@@ -127,13 +137,45 @@ def test_an_unknown_camera_raises_camera_not_found(take, store):
     assert error.value.code == "camera_not_found"
 
 
-def test_running_out_of_gpu_memory_raises_gpu_out_of_memory(take, store):
+def _failing(error):
+    class Failing(FakeBackend):
+        def infer(self, frame_rgb, box):
+            raise error
+
+    return Failing()
+
+
+@pytest.mark.parametrize("message", [
+    "CUDA out of memory. Tried to allocate 2.00 GiB",
+    "CUDA error: CUBLAS_STATUS_ALLOC_FAILED when calling `cublasCreate(handle)`",
+    "cuDNN error: CUDNN_STATUS_ALLOC_FAILED",
+    "cuDNN error: CUDNN_STATUS_NOT_ENOUGH_WORKSPACE",
+])
+def test_running_out_of_gpu_memory_raises_gpu_out_of_memory(take, store, message):
     import torch
 
-    class Exhausted(FakeBackend):
-        def infer(self, frame_rgb, box):
-            raise torch.OutOfMemoryError("CUDA out of memory.")
+    errors = [RuntimeError(message)] + ([torch.OutOfMemoryError(message)] if "out of memory" in message else [])
+    for raised in errors:
+        with pytest.raises(GothaError) as error:
+            solve_take(take, store, backend=_failing(raised), skeleton=fake_skeleton)
+        assert error.value.code == "gpu_out_of_memory"
 
-    with pytest.raises(GothaError) as error:
-        solve_take(take, store, backend=Exhausted(), skeleton=fake_skeleton)
-    assert error.value.code == "gpu_out_of_memory"
+
+def test_any_other_runtime_error_propagates_unchanged(take, store):
+    with pytest.raises(RuntimeError, match="shape mismatch"):
+        solve_take(take, store, backend=_failing(RuntimeError("shape mismatch")), skeleton=fake_skeleton)
+
+
+def test_a_solve_cut_short_leaves_no_old_record_beside_new_arrays(take, store, monkeypatch):
+    solve_take(take, store, backend=FakeBackend(), skeleton=fake_skeleton)
+    previous = (take.solve_dir / "body.npz").read_bytes()
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("gotha.solver.solve.np.savez", fail)
+    with pytest.raises(OSError):
+        solve_take(take, store, backend=FakeBackend(), skeleton=fake_skeleton)
+    assert not (take.solve_dir / "body.json").exists()  # the take now reads as not solved
+    assert (take.solve_dir / "body.npz").read_bytes() == previous
+    assert sorted(p.name for p in take.solve_dir.iterdir()) == ["body.npz"]

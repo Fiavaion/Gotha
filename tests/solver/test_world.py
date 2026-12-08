@@ -7,13 +7,14 @@ JOINTS = 127
 
 
 def fake_mhr(shape: np.ndarray, params: np.ndarray) -> np.ndarray:
-    """A stand-in skeleton: joint i hangs 0.5 cm below joint i - 1; params[:, 6] raises the body (cm / 10) and
-    the first scale, params[:, 136], stretches it (each joint hangs 0.5 cm more per unit)."""
+    """A stand-in skeleton: joint i hangs 0.5 cm below joint i - 1; params[:, 6] raises the body (cm / 10), and
+    the first bone length, params[:, 130], and the first scale, params[:, 136], stretch it (each joint hangs
+    0.5 cm more per unit)."""
     count = len(params)
     state = np.zeros((count, JOINTS, 8))
     joints = np.arange(1, JOINTS)
     state[:, 1:, 0] = 3.0 + shape[:, :1]
-    state[:, 1:, 1] = 100.0 - 0.5 * joints * (1.0 + params[:, 136:137]) + 10.0 * params[:, 6:7]
+    state[:, 1:, 1] = 100.0 - 0.5 * joints * (1.0 + params[:, 130:131] + params[:, 136:137]) + 10.0 * params[:, 6:7]
     state[:, 1:, 2] = 0.1 * joints
     quaternion = params[:, 3:7] + np.array([0.0, 0.0, 0.0, 1.0])
     state[:, :, 3:7] = (quaternion / np.linalg.norm(quaternion, axis=1, keepdims=True))[:, None, :]
@@ -43,12 +44,12 @@ def test_the_root_starts_at_the_origin_in_x_and_z():
     np.testing.assert_array_equal(positions[:, WORLD_JOINT], 0.0)
 
 
-def test_the_rest_pose_is_the_locked_shape_and_scales_with_a_zero_pose_standing_on_the_floor():
+def test_the_rest_pose_is_the_locked_shape_and_proportions_with_a_zero_pose_standing_on_the_floor():
     shape, params, camera = _take()
-    params[:, 136:] = 0.4
+    params[:, 130:] = 0.4
     rotations, positions = rest_pose(fake_mhr, shape, params)
     expected = np.zeros((1, 204))
-    expected[0, 136:] = 0.4
+    expected[0, 130:] = 0.4  # bone lengths and scales, nothing else
     model = fake_mhr(shape[None], expected)[0]
     assert rotations.shape == (JOINTS, 4) and positions.shape == (JOINTS, 3)
     np.testing.assert_array_equal(rotations, model[:, 3:7])

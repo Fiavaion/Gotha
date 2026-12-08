@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -12,6 +12,7 @@ from typing import Protocol
 import numpy as np
 
 from gotha.errors import GothaError
+from gotha.files import write_atomic
 from gotha.models import ModelStore
 from gotha.solver.temporal import DEFAULT_CUTOFF_HZ, SHAPE_SCORE_THRESHOLD, smooth_take
 from gotha.solver.world import Skeleton, place_in_world, rest_pose
@@ -22,6 +23,8 @@ JOINT_COUNT = 127
 PARAM_COUNT = 204
 SHAPE_COUNT = 45
 _GIB = 1024**3
+# cuDNN and cuBLAS report a failed allocation as a plain RuntimeError, not torch.OutOfMemoryError.
+_ALLOCATION_FAILED = re.compile(r"out of memory|ALLOC_FAILED|NOT_ENOUGH_WORKSPACE")
 
 
 class Backend(Protocol):
@@ -30,12 +33,6 @@ class Backend(Protocol):
     hands: bool
 
     def infer(self, frame_rgb: np.ndarray, box: np.ndarray): ...
-
-
-def _write_atomic(path: Path, write: Callable[[Path], None]) -> None:
-    temp = path.with_name(path.name + ".tmp")
-    write(temp)
-    os.replace(temp, path)
 
 
 def solve_take(
@@ -77,6 +74,12 @@ def solve_take(
     model_params = np.full((count, PARAM_COUNT), np.nan, dtype=np.float32)
     camera_translation = np.full((count, 3), np.nan, dtype=np.float32)
     focal_lengths = []
+    # Whole-device figures, other programs included: unlike max_memory_reserved, they also count the CUDA
+    # context and the cuDNN and cuBLAS workspaces, which an 8 GB card has to hold as well.
+    device_used_before = device_used_peak = None
+    if cuda:
+        free, total = torch.cuda.mem_get_info()
+        device_used_before = device_used_peak = total - free
     try:
         backend = backend or Sam3dBody(store)
         inference_started = time.perf_counter()
@@ -87,6 +90,9 @@ def solve_take(
                 model_params[index] = prediction.model_params
                 camera_translation[index] = prediction.camera_translation
                 focal_lengths.append(prediction.focal_length)
+                if cuda:
+                    free, total = torch.cuda.mem_get_info()
+                    device_used_peak = max(device_used_peak, total - free)
                 if progress:
                     progress(len(focal_lengths) / detected.sum())
         inference_seconds = time.perf_counter() - inference_started
@@ -98,8 +104,10 @@ def solve_take(
         skeleton = skeleton or MhrSkeleton(store, "cuda" if cuda else "cpu")
         rotations, positions = place_in_world(skeleton, motion.shape_params, motion.model_params, motion.camera_translation)
         rest_rotations, rest_positions = rest_pose(skeleton, motion.shape_params, motion.model_params)
-    except torch.OutOfMemoryError as error:
-        raise GothaError("gpu_out_of_memory", f"The graphics card ran out of memory during the solve: {error}") from error
+    except RuntimeError as error:
+        if isinstance(error, torch.OutOfMemoryError) or _ALLOCATION_FAILED.search(str(error)):
+            raise GothaError("gpu_out_of_memory", f"The graphics card ran out of memory during the solve: {error}") from error
+        raise
     finally:
         if vram_limit_gb is not None:
             torch.cuda.set_per_process_memory_fraction(1.0)
@@ -133,6 +141,8 @@ def solve_take(
             "seconds_per_frame": round(inference_seconds / detected.sum(), 4),
             "max_memory_allocated": torch.cuda.max_memory_allocated() if cuda else None,
             "max_memory_reserved": torch.cuda.max_memory_reserved() if cuda else None,
+            "device_memory_used_before_solve": device_used_before,
+            "device_memory_used_peak": device_used_peak,
             "gpu_name": torch.cuda.get_device_name(0) if cuda else None,
             "gpu_total_memory": torch.cuda.get_device_properties(0).total_memory if cuda else None,
             "vram_limit_gb": vram_limit_gb,
@@ -144,5 +154,8 @@ def solve_take(
         with path.open("wb") as stream:
             np.savez(stream, **arrays)
 
-    _write_atomic(take.solve_dir / "body.npz", save_arrays)
-    _write_atomic(take.solve_dir / "body.json", lambda path: path.write_text(json.dumps(record, indent=2), encoding="utf-8"))
+    # The record goes last, so a solve cut short between the two files leaves arrays without a record, never
+    # new arrays with an old record.
+    (take.solve_dir / "body.json").unlink(missing_ok=True)
+    write_atomic(take.solve_dir / "body.npz", save_arrays)
+    write_atomic(take.solve_dir / "body.json", lambda path: path.write_text(json.dumps(record, indent=2), encoding="utf-8"))

@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 from mhr_motion import (
-    NEUTRAL_REST, NEUTRAL_ROTATIONS, UNREAL, about, build_target, ground, long_legs, metahuman_spec, pose_set, rotate, small_mapping,
-    small_spec, segment_angles, stack, translate, walk, zero_pose,
+    NEUTRAL_REST, NEUTRAL_ROTATIONS, UNREAL, about, build_target, direction, ground, long_legs, metahuman_spec,
+    pose_set, rotate, small_mapping, small_spec, segment_angles, stack, translate, walk, zero_pose,
 )
 from scipy.spatial.transform import Rotation
 
@@ -229,3 +229,23 @@ def test_a_performer_whose_rest_turns_a_leg_joint_still_has_every_segment_follow
     motion, positions = _run(target, mapping, poses, rest=turned(zero_pose(), "l_lowleg", local))
     worst = segment_angles(target, mapping, motion, positions)
     assert max(worst.values()) < 0.5, worst
+
+
+@pytest.mark.parametrize("name", ["small", "metahuman"])
+def test_a_foot_whose_chord_turns_past_its_joint_points_along_the_source_and_keeps_its_twist(small, name):
+    target, mapping = small if name == "small" else (build_target(metahuman_spec()), METAHUMAN)
+    still = pose_set()["arms_down"]
+    sideways = _perpendicular(np.array([1.0, 0.0, 0.0]), direction(still, "l_foot", "l_ball"))  # across the foot
+    bent = rotate(still, "l_transversetarsal", about(sideways, 30))  # moves l_ball; l_subtalar keeps its rotation
+    assert np.array_equal(bent[0][skeleton().index("l_subtalar")], still[0][skeleton().index("l_subtalar")])
+    motion, positions = _run(target, mapping, [still, bent])
+    R, p = _posed(target, mapping, motion)
+    foot, ball = target.index("foot_l"), target.index("ball_l")
+    chords = WORLD @ (positions[:, skeleton().index("l_ball")] - positions[:, skeleton().index("l_foot")]).T
+    assert _angle(p[1, ball] - p[1, foot], chords[:, 1]) < 0.5
+    # The turn axis is across the foot in both frames, so a foot that has not twisted about its length keeps the
+    # same angle between that axis and its "left" axis, measured across the chord.
+    rest_R, _ = target.rest_globals()
+    left = rest_R[foot].T @ np.array(mapping.left)
+    twist = [_angle(_perpendicular(R[k, foot] @ left, chords[:, k]), WORLD @ sideways) for k in (0, 1)]
+    assert abs(twist[1] - twist[0]) < 0.5, twist

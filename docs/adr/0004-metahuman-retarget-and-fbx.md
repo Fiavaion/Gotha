@@ -27,7 +27,9 @@ cycle) were retargeted, written as FBX and imported into Unreal Engine 5.8:
 **Retarget.** Each mapped MetaHuman bone takes the world rotation of its MHR joint, through
 a fixed per-bone alignment built from the two rest skeletons. The alignment uses the bone's
 direction and a second axis (the elbow plane for arms, the palm width for hands, world
-forward for the spine and legs), so twist is defined. The spine, which has four joints in
+forward for the spine and legs), so twist is defined. Each limb bone then takes its
+direction from the solved joint positions and its twist from the joint's rotation, because
+some MHR chords span more than one joint (the foot). The spine, which has four joints in
 MHR and five in MetaHuman, follows the MHR spine curve. Translation is keyed on `pelvis`
 only, scaled by the ratio of hip heights so the feet stay on the floor. Every other bone
 keeps the MetaHuman rest translation, so proportions stay the character's own.
