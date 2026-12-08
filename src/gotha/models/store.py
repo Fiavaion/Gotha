@@ -7,34 +7,43 @@ import json
 import os
 import re
 import shutil
-import sys
+import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
+from gotha.appdata import data_dir
 from gotha.errors import GothaError
 
 _MANIFEST = Path(__file__).with_name("manifest.json")
 _ACCEPTED_FILE = "accepted.json"
 _CHUNK = 1 << 20
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_SHA1 = re.compile(r"[0-9a-f]{40}")
 
 
 @dataclass(frozen=True)
 class ModelFile:
     url: str
-    sha256: str  # of the downloaded file (the zip, when there is a member)
+    sha256: str | None  # of the downloaded file (the zip, when there is a member)
     size: int  # of the downloaded file
-    path: str  # where the file is stored, relative to the model's folder
-    member: str | None  # the zip member to extract, if the download is a zip
-    member_sha256: str | None  # of the extracted member
+    path: str  # where the file or folder is stored, relative to the model's folder
+    member: str | None  # the zip member to extract, if the download is a zip; ending in "/" for a folder
+    member_sha256: str | None  # of the extracted member file
+    tree_sha256: str | None = None  # of the extracted member folder (see _tree_sha256_of)
+    git_sha1: str | None = None  # git blob id of the downloaded file, when it is pinned by that instead of sha256
 
     @property
-    def stored_sha256(self) -> str:
-        return self.member_sha256 or self.sha256
+    def is_tree(self) -> bool:
+        return bool(self.member) and self.member.endswith("/")
+
+    @property
+    def stored_hash(self) -> str:
+        """The pinned hash of what is stored: tree, member or file (SHA-256, or the git blob id)."""
+        return self.tree_sha256 or self.member_sha256 or self.sha256 or self.git_sha1
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,7 @@ class Model:
     licence_url: str
     training_data_note: str
     files: tuple[ModelFile, ...]
+    hf_access_page: str | None = None  # set when downloads need the user's Hugging Face token: where access is requested
 
     def file(self, path: str) -> ModelFile:
         for model_file in self.files:
@@ -55,14 +65,23 @@ class Model:
 
 def _parse_file(model_id: str, entry: dict) -> ModelFile:
     model_file = ModelFile(
-        entry["url"], entry["sha256"], int(entry["size"]), entry["path"],
-        entry.get("member"), entry.get("member_sha256"),
+        entry["url"], entry.get("sha256"), int(entry["size"]), entry["path"],
+        entry.get("member"), entry.get("member_sha256"), entry.get("tree_sha256"), entry.get("git_sha1"),
     )
-    hashes = [model_file.sha256] + ([model_file.member_sha256] if model_file.member else [])
-    if not all(isinstance(value, str) and _SHA256.fullmatch(value) for value in hashes):
-        raise GothaError("manifest_invalid", f"Model {model_id}: {model_file.path} needs a SHA-256 for every file.")
-    if bool(model_file.member) != bool(model_file.member_sha256):
-        raise GothaError("manifest_invalid", f"Model {model_id}: {model_file.path} needs member and member_sha256 together.")
+    pins = [(model_file.sha256, _SHA256), (model_file.git_sha1, _SHA1)]
+    given = [(value, pattern) for value, pattern in pins if value is not None]
+    if len(given) != 1 or not all(isinstance(value, str) and pattern.fullmatch(value) for value, pattern in given):
+        raise GothaError("manifest_invalid", f"Model {model_id}: {model_file.path} needs either a SHA-256 or a git blob SHA-1.")
+    inner = {"file": model_file.member_sha256, "folder": model_file.tree_sha256}
+    expected = None if not model_file.member else "folder" if model_file.is_tree else "file"
+    if any((kind == expected) != (value is not None) for kind, value in inner.items()) or not all(
+        _SHA256.fullmatch(value) for value in inner.values() if isinstance(value, str)
+    ):
+        raise GothaError(
+            "manifest_invalid",
+            f"Model {model_id}: {model_file.path} needs member_sha256 for a member file, tree_sha256 for a member folder, "
+            "and neither without a member.",
+        )
     return model_file
 
 
@@ -77,7 +96,7 @@ def load_manifest(path: str | Path = _MANIFEST) -> dict[str, Model]:
                 raise GothaError("manifest_invalid", f"Model {entry['id']} lists no files.")
             models[entry["id"]] = Model(
                 entry["id"], entry["description"], entry["licence"], entry["licence_url"],
-                entry["training_data_note"], files,
+                entry["training_data_note"], files, entry.get("hf_access_page"),
             )
         return models
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -87,10 +106,7 @@ def load_manifest(path: str | Path = _MANIFEST) -> dict[str, Model]:
 def _default_root() -> Path:
     if override := os.environ.get("GOTHA_MODELS"):
         return Path(override)
-    if sys.platform == "win32":
-        return Path(os.environ["LOCALAPPDATA"]) / "Gotha" / "models"
-    data_home = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-    return Path(data_home) / "gotha" / "models"
+    return data_dir() / "models"
 
 
 def _sha256_of(path: Path) -> str:
@@ -99,6 +115,47 @@ def _sha256_of(path: Path) -> str:
         while chunk := stream.read(_CHUNK):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _git_blob_sha1_of(path: Path) -> str:
+    digest = hashlib.sha1(f"blob {path.stat().st_size}\0".encode())
+    with path.open("rb") as stream:
+        while chunk := stream.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _tree_sha256_of(folder: Path) -> str:
+    """SHA-256 over every file below `folder`, in sorted relative POSIX path order: path, NUL, file SHA-256."""
+    digest = hashlib.sha256()
+    for relative in sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()):
+        digest.update(relative.encode() + b"\0" + bytes.fromhex(_sha256_of(folder / relative)))
+    return digest.hexdigest()
+
+
+def _stored_hash_of(path: Path, model_file: ModelFile) -> str:
+    if model_file.is_tree:
+        return _tree_sha256_of(path)
+    if model_file.member or model_file.sha256:
+        return _sha256_of(path)
+    return _git_blob_sha1_of(path)
+
+
+def _exists(path: Path, model_file: ModelFile) -> bool:
+    return path.is_dir() if model_file.is_tree else path.is_file()
+
+
+def _hf_token(explicit: str | None) -> str | None:
+    """The Hugging Face token: given, else HF_TOKEN, else the file the Hugging Face login writes."""
+    if explicit:
+        return explicit
+    if token := os.environ.get("HF_TOKEN"):
+        return token
+    login = Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "token"
+    try:
+        return login.read_text(encoding="utf-8").strip() or None
+    except FileNotFoundError:
+        return None
 
 
 def _write_json(path: Path, data: object) -> None:
@@ -126,14 +183,14 @@ class ModelStore:
 
     def _locate(self, model_id: str, model_file: ModelFile) -> Path | None:
         local = self.root / model_id / model_file.path
-        if local.is_file():
+        if _exists(local, model_file):
             return local
         if self.shared is None:
             return None
         shared = self.shared / model_id / model_file.path
         if shared in self._shared_verified:
             return shared
-        if shared.is_file() and _sha256_of(shared) == model_file.stored_sha256:
+        if _exists(shared, model_file) and _stored_hash_of(shared, model_file) == model_file.stored_hash:
             self._shared_verified.add(shared)
             return shared
         return None
@@ -144,9 +201,20 @@ class ModelStore:
             raise GothaError("model_missing", f"Model file {model_id}/{file} is not installed. Run: gotha models fetch {model_id}")
         return located
 
+    def verified_path(self, model_id: str, file: str) -> Path:
+        """Like `path`, after checking the stored file or folder against its pinned hash, for code and pickles."""
+        model_file = self.model(model_id).file(file)
+        located = self.path(model_id, file)
+        if _stored_hash_of(located, model_file) != model_file.stored_hash:
+            raise GothaError(
+                "model_unsupported",
+                f"{located} does not match its pinned hash, so it was not used. Delete it, then run: gotha models fetch {model_id}",
+            )
+        return located
+
     def sha256(self, model_id: str, file: str) -> str:
         """The SHA-256 the manifest pins for the stored file."""
-        return self.model(model_id).file(file).stored_sha256
+        return self.model(model_id).file(file).stored_hash
 
     def is_installed(self, model_id: str) -> bool:
         return all(self._locate(model_id, f) for f in self.model(model_id).files)
@@ -168,43 +236,80 @@ class ModelStore:
         self.root.mkdir(parents=True, exist_ok=True)
         _write_json(self.root / _ACCEPTED_FILE, accepted)
 
-    def fetch(self, model_id: str, progress: Callable[[float], None] | None = None) -> None:
-        """Download the model's missing files. This is the only network access in the app."""
+    def fetch(
+        self, model_id: str, progress: Callable[[float], None] | None = None, token: str | None = None,
+    ) -> None:
+        """Download the model's missing files. This is the only network access in the app.
+
+        A model that needs Hugging Face authorisation is fetched with `token`, else HF_TOKEN, else the token of
+        the Hugging Face login. The token is sent only to the first host of each download and never stored."""
         model = self.model(model_id)
         if not self.licence_accepted(model_id):
             raise GothaError(
                 "licence_not_accepted",
                 f"Model {model_id} is under {model.licence} ({model.licence_url}); accept the licence before fetching.",
             )
+        missing = [f for f in model.files if self._locate(model_id, f) is None]
+        headers = {}
+        if model.hf_access_page and missing:
+            if not (token := _hf_token(token)):
+                raise GothaError(
+                    "model_token_missing",
+                    f"Model {model_id} needs a Hugging Face access token. Request access at {model.hf_access_page}, "
+                    "then sign in with the Hugging Face command line or set HF_TOKEN.",
+                )
+            headers["Authorization"] = f"Bearer {token}"
         total = sum(f.size for f in model.files)
         done = 0
         for model_file in model.files:
-            if self._locate(model_id, model_file) is None:
-                self._download(model_id, model_file, lambda n, base=done: progress and progress((base + n) / total))
+            if model_file in missing:
+                self._download(model, model_file, headers, lambda n, base=done: progress and progress((base + n) / total))
             done += model_file.size
         if progress:
             progress(1.0)
 
-    def _download(self, model_id: str, model_file: ModelFile, advance: Callable[[int], None]) -> None:
-        destination = self.root / model_id / model_file.path
+    def _download(
+        self, model: Model, model_file: ModelFile, headers: dict[str, str], advance: Callable[[int], None],
+    ) -> None:
+        destination = self.root / model.id / model_file.path
         destination.parent.mkdir(parents=True, exist_ok=True)
         download = destination.with_name(destination.name + ".download")
         extracted = destination.with_name(destination.name + ".extract")
+        request = urllib.request.Request(model_file.url)
+        for name, value in headers.items():
+            request.add_unredirected_header(name, value)  # not passed on to a redirect's host
         try:
-            digest = hashlib.sha256()
+            if model_file.sha256:
+                digest, pinned = hashlib.sha256(), model_file.sha256
+            else:
+                digest, pinned = hashlib.sha1(f"blob {model_file.size}\0".encode()), model_file.git_sha1
             received = 0
             try:
-                with urllib.request.urlopen(model_file.url, timeout=60) as response, download.open("wb") as out:
+                with urllib.request.urlopen(request, timeout=60) as response, download.open("wb") as out:
                     while chunk := response.read(_CHUNK):
                         out.write(chunk)
                         digest.update(chunk)
                         received += len(chunk)
                         advance(received)
-            except OSError as error:  # urllib's URLError and HTTPError are OSError subclasses
+            except urllib.error.HTTPError as error:
+                if model.hf_access_page and error.code in (401, 403):
+                    raise GothaError(
+                        "model_access_denied",
+                        f"Hugging Face refused the download of {model.id} (HTTP {error.code}). Request access at "
+                        f"{model.hf_access_page} with the account the token belongs to, then try again.",
+                    ) from None
                 raise GothaError("model_download_failed", f"Could not download {model_file.url}: {error}") from error
-            if digest.hexdigest() != model_file.sha256:
-                raise GothaError("model_hash_mismatch", f"{model_file.url} does not match its pinned SHA-256; the file was deleted.")
-            if model_file.member:
+            except OSError as error:  # urllib's URLError is an OSError subclass
+                raise GothaError("model_download_failed", f"Could not download {model_file.url}: {error}") from error
+            if digest.hexdigest() != pinned:
+                raise GothaError("model_hash_mismatch", f"{model_file.url} does not match its pinned hash; the file was deleted.")
+            if model_file.is_tree:
+                shutil.rmtree(extracted, ignore_errors=True)
+                self._extract_tree(download, model_file, extracted)
+                if _tree_sha256_of(extracted) != model_file.tree_sha256:
+                    raise GothaError("model_hash_mismatch", f"{model_file.member} does not match its pinned tree hash; it was deleted.")
+                os.replace(extracted, destination)
+            elif model_file.member:
                 try:
                     with zipfile.ZipFile(download) as archive, archive.open(model_file.member) as member, extracted.open("wb") as out:
                         shutil.copyfileobj(member, out)
@@ -217,4 +322,26 @@ class ModelStore:
                 os.replace(download, destination)
         finally:
             download.unlink(missing_ok=True)
-            extracted.unlink(missing_ok=True)
+            if extracted.is_dir():
+                shutil.rmtree(extracted, ignore_errors=True)
+            else:
+                extracted.unlink(missing_ok=True)
+
+    @staticmethod
+    def _extract_tree(download: Path, model_file: ModelFile, folder: Path) -> None:
+        """Extract every file below the member folder into `folder`, refusing paths that would leave it."""
+        folder.mkdir()
+        try:
+            with zipfile.ZipFile(download) as archive:
+                for info in archive.infolist():
+                    if info.is_dir() or not info.filename.startswith(model_file.member):
+                        continue
+                    relative = PurePosixPath(info.filename[len(model_file.member):])
+                    if relative.is_absolute() or ".." in relative.parts or ":" in info.filename:
+                        raise GothaError("model_hash_mismatch", f"{model_file.url} holds an unsafe path: {info.filename}")
+                    target = folder.joinpath(*relative.parts)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(info) as member, target.open("wb") as out:
+                        shutil.copyfileobj(member, out)
+        except zipfile.BadZipFile as error:
+            raise GothaError("model_hash_mismatch", f"{model_file.url} is not the expected archive: {error!r}") from error

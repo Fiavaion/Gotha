@@ -46,3 +46,11 @@ denied = [
 # Models whose manifest licence is custom, keyed by model id. `licence` must equal the manifest
 # licence exactly, so a changed licence needs a fresh decision. `reason` records who accepted it and why.
 [models.accepted]
+
+[models.accepted.sam-3d-body-code]
+licence = "SAM License"
+reason = "Accepted by the project owner for the default model; commercial use is permitted; fetched on first run and never bundled."
+
+[models.accepted.sam-3d-body-vith]
+licence = "SAM License"
+reason = "Accepted by the project owner for the default model; commercial use is permitted; fetched on first run and never bundled."

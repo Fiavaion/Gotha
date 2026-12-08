@@ -114,6 +114,56 @@
         <translation>Ní raibh comhad samhla an íoslódála mar a bhíothas ag súil leis, mar sin scriosadh é. Bain triail eile as ar ball.</translation>
     </message>
     <message>
+        <location filename="../ui/errors.py" line="52"/>
+        <source>This take has not been solved yet, so there is nothing to export. Solve the take first, then export it.</source>
+        <translation>Níor réitíodh an glacadh seo fós, mar sin níl aon rud le heaspórtáil. Réitigh an glacadh ar dtús, ansin easpórtáil é.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="53"/>
+        <source>The solve data of this take is damaged. Solve the take again, then export it.</source>
+        <translation>Tá sonraí réitithe an ghlacadh seo damáistithe. Réitigh an glacadh arís, ansin easpórtáil é.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="54"/>
+        <source>Unreal Engine 5.8 was not found. Install it with the Epic Games Launcher, then try again.</source>
+        <translation>Níor aimsíodh Unreal Engine 5.8. Suiteáil é leis an Epic Games Launcher agus bain triail eile as.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="55"/>
+        <source>Unreal Engine could not read the MetaHuman skeleton. Check that the MetaHuman plugin is installed, then try again.</source>
+        <translation>Níorbh fhéidir le Unreal Engine cnámharlach MetaHuman a léamh. Seiceáil go bhfuil an breiseán MetaHuman suiteáilte agus bain triail eile as.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="56"/>
+        <source>This take has no keypoints yet, so it cannot be solved. Use Take &gt; Find keypoints first, then solve the take.</source>
+        <translation>Níl príomhphointí ag an nglacadh seo fós, mar sin ní féidir é a réiteach. Úsáid Glacadh &gt; Aimsigh príomhphointí ar dtús, ansin réitigh an glacadh.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="57"/>
+        <source>No person was found in the video, so there is nothing to solve. Use a clip in which the performer can be seen.</source>
+        <translation>Níor aimsíodh aon duine san fhíseán, mar sin níl aon rud le réiteach. Úsáid gearrthóg ina bhfeictear an taibheoir.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="58"/>
+        <source>Solving needs an NVIDIA graphics card with CUDA, and none was found. Update the graphics driver, or solve on a computer that has such a card.</source>
+        <translation>Teastaíonn cárta grafaicí NVIDIA le CUDA chun réiteach a dhéanamh, agus níor aimsíodh ceann. Nuashonraigh tiománaí na grafaicí, nó réitigh ar ríomhaire a bhfuil a leithéid de chárta aige.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="59"/>
+        <source>The graphics card ran out of memory during the solve. Close other programs that use the graphics card, then try again.</source>
+        <translation>Rith an cárta grafaicí as cuimhne le linn an réitithe. Dún cláir eile a úsáideann an cárta grafaicí agus bain triail eile as.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="60"/>
+        <source>Hugging Face refused to download the model. Request access on the model page named in the details, wait for approval, then try again.</source>
+        <translation>Dhiúltaigh Hugging Face an tsamhail a íoslódáil. Iarr rochtain ar leathanach na samhla atá luaite sna mionsonraí, fan go gceadófar é, agus bain triail eile as.</translation>
+    </message>
+    <message>
+        <location filename="../ui/errors.py" line="61"/>
+        <source>This model needs a Hugging Face access token. Request access on the model page named in the details, sign in to Hugging Face, then try again.</source>
+        <translation>Teastaíonn comhartha rochtana Hugging Face ón tsamhail seo. Iarr rochtain ar leathanach na samhla atá luaite sna mionsonraí, sínigh isteach i Hugging Face, agus bain triail eile as.</translation>
+    </message>
+    <message>
         <location filename="../ui/errors.py" line="53"/>
         <source>Something went wrong. The details below may help.</source>
         <translation>Chuaigh rud éigin amú. B&apos;fhéidir go gcabhródh na mionsonraí thíos leat.</translation>

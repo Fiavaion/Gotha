@@ -1,0 +1,13 @@
+Gotha
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes data derived from MHR (Momentum Human Rig),
+https://github.com/facebookresearch/MHR
+Copyright (c) Meta Platforms, Inc. and affiliates.
+Licensed under the Apache License, Version 2.0.
+
+What was derived: src/gotha/mhr/skeleton.npz holds the joint names, joint parents and the
+zero-pose global joint rotations and positions of the MHR body skeleton. They were computed
+by forward kinematics from the joint offsets and pre-rotations in rig.npz, from
+mhr-assets-v1-common.zip of MHR release v1.2.2. No mesh, blend shape, skinning data or model
+weights are included.

@@ -33,6 +33,40 @@
           "path": "end2end.onnx"
         }
       ]
+    },
+    {
+      "id": "mhr-lod1-torchscript",
+      "description": "Meta Momentum Human Rig (MHR) body model, level of detail 1, as TorchScript with pose correctives, from the MHR v1.2.2 release.",
+      "licence": "Apache-2.0",
+      "licence_url": "https://github.com/facebookresearch/MHR/blob/v1.2.2/LICENSE",
+      "training_data_note": "Released under Apache-2.0 by Meta. The MHR repository describes how the body model was built.",
+      "files": [
+        {
+          "url": "https://github.com/facebookresearch/MHR/releases/download/v1.2.2/assets.zip",
+          "sha256": "e4f4f205cd87c0fa106577ba1de4fc763e4eb197c924461d2ef7e6944e9d6b94",
+          "size": 198943157,
+          "member": "assets/mhr_model.pt",
+          "member_sha256": "352e271a6c42729c68554ceaea0c955e866970160c31e35506d782dc0f7377bc",
+          "path": "mhr_model.pt"
+        }
+      ]
+    },
+    {
+      "id": "sam-3d-body-code",
+      "description": "The SAM 3D Body inference code (the sam_3d_body package) from facebookresearch/sam-3d-body at commit b5c765a0d89d789985e186d396315e7590887b94.",
+      "licence": "SAM License",
+      "licence_url": "https://github.com/facebookresearch/sam-3d-body/blob/b5c765a0d89d789985e186d396315e7590887b94/LICENSE",
+      "training_data_note": "Code only; no weights. The SAM License permits commercial use and redistribution with conditions.",
+      "files": [
+        {
+          "url": "https://github.com/facebookresearch/sam-3d-body/archive/b5c765a0d89d789985e186d396315e7590887b94.zip",
+          "sha256": "58886285808df91b36f27216a58f76af7fc4770e1f94a3be612334ca69d64ef1",
+          "size": 23503590,
+          "member": "sam-3d-body-b5c765a0d89d789985e186d396315e7590887b94/sam_3d_body/",
+          "tree_sha256": "984227c996729d8092774cd03ef3a2719eb1a180f45f6a660ee0ad4888d5ad90",
+          "path": "sam_3d_body"
+        }
+      ]
     }
   ]
 }

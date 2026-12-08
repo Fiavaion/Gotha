@@ -64,8 +64,10 @@ app. They are derived from the MHR assets, which are Apache 2.0, and are credite
   longer while the skeleton is read. A solve server gets the skeleton file from the PC.
 - ❌ If Epic changes the MetaHuman skeleton, the skeleton is read again and the mapping is
   re-tested. The mapping is tested on one body type so far.
-- ❌ Not yet tested: forearm rotation about its own axis, and real solver output, which is
-  noisier than the synthetic poses.
+- ❌ One animation cannot fit every body height. Limb lengths stay each character's own,
+  but Unreal applies the pelvis motion unscaled, so on a character much taller or shorter
+  than the reference body the feet float or sink in a deep squat by a few centimetres.
+- ❌ Not yet tested with real solver output, which is noisier than the synthetic poses.
 
 ## Alternatives considered
 

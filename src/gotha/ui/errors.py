@@ -49,6 +49,16 @@ def message(code: str) -> str:
         "model_hash_mismatch": QCoreApplication.translate("Errors",
             "A downloaded model file was not the expected file, so it was deleted. Try again later."
         ),
+        "solve_missing": QCoreApplication.translate("Errors", "This take has not been solved yet, so there is nothing to export. Solve the take first, then export it."),
+        "solve_invalid": QCoreApplication.translate("Errors", "The solve data of this take is damaged. Solve the take again, then export it."),
+        "unreal_missing": QCoreApplication.translate("Errors", "Unreal Engine 5.8 was not found. Install it with the Epic Games Launcher, then try again."),
+        "unreal_failed": QCoreApplication.translate("Errors", "Unreal Engine could not read the MetaHuman skeleton. Check that the MetaHuman plugin is installed, then try again."),
+        "keypoints_missing": QCoreApplication.translate("Errors", "This take has no keypoints yet, so it cannot be solved. Use Take > Find keypoints first, then solve the take."),
+        "performer_not_found": QCoreApplication.translate("Errors", "No person was found in the video, so there is nothing to solve. Use a clip in which the performer can be seen."),
+        "gpu_required": QCoreApplication.translate("Errors", "Solving needs an NVIDIA graphics card with CUDA, and none was found. Update the graphics driver, or solve on a computer that has such a card."),
+        "gpu_out_of_memory": QCoreApplication.translate("Errors", "The graphics card ran out of memory during the solve. Close other programs that use the graphics card, then try again."),
+        "model_access_denied": QCoreApplication.translate("Errors", "Hugging Face refused to download the model. Request access on the model page named in the details, wait for approval, then try again."),
+        "model_token_missing": QCoreApplication.translate("Errors", "This model needs a Hugging Face access token. Request access on the model page named in the details, sign in to Hugging Face, then try again."),
     }
     return messages.get(code) or QCoreApplication.translate("Errors", "Something went wrong. The details below may help.")
 

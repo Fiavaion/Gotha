@@ -7,10 +7,13 @@ from pathlib import Path
 
 from gotha import __version__
 from gotha.errors import GothaError
+from gotha.export import export_take
 from gotha.ingest import import_video
 from gotha.keypoints import detect_keypoints
 from gotha.models import ModelStore
+from gotha.solver import solve_take
 from gotha.take import Take
+from gotha.unreal import cache_path, metahuman_skeleton
 
 
 def _import(args: argparse.Namespace) -> None:
@@ -63,6 +66,37 @@ def _keypoints(args: argparse.Namespace) -> None:
     print(f"wrote {Path(args.take) / 'keypoints2d' / args.camera}.npz")
 
 
+def _solve(args: argparse.Namespace) -> None:
+    take = Take.open(args.take)
+    try:
+        solve_take(take, ModelStore(), args.camera, progress=_show_progress("solving"), vram_limit_gb=args.vram_limit_gb)
+    finally:
+        print(file=sys.stderr)
+    print(f"wrote {take.solve_dir / 'body.npz'} and body.json")
+
+
+def _skeleton():
+    try:
+        return metahuman_skeleton(progress=_show_progress("reading the MetaHuman skeleton from Unreal Engine"))
+    finally:
+        print(file=sys.stderr)
+
+
+def _export(args: argparse.Namespace) -> None:
+    take = Take.open(args.take)
+    skeleton = _skeleton()
+    try:
+        path = export_take(take, skeleton, progress=_show_progress("exporting"))
+    finally:
+        print(file=sys.stderr)
+    print(f"wrote {path}")
+
+
+def _unreal_setup(args: argparse.Namespace) -> None:
+    skeleton = _skeleton()
+    print(f"MetaHuman skeleton: {len(skeleton.names)} bones, kept in {cache_path()}")
+
+
 def _gui(args: argparse.Namespace) -> int:
     from gotha.ui.app import main as run_gui  # imported here so the command line works without PySide6
 
@@ -89,6 +123,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     keypoints_parser.add_argument("take")
     keypoints_parser.add_argument("--camera", default="cam01")
     keypoints_parser.set_defaults(run=_keypoints)
+    solve_parser = commands.add_parser("solve", help="solve the 3D body and hands of a take from one camera")
+    solve_parser.add_argument("take")
+    solve_parser.add_argument("--camera", default="cam01")
+    solve_parser.add_argument("--vram-limit-gb", type=float, help="cap the graphics memory used, to emulate a smaller card")
+    solve_parser.set_defaults(run=_solve)
+    export_parser = commands.add_parser("export", help="export a solved take as FBX for a MetaHuman in Unreal Engine")
+    export_parser.add_argument("take")
+    export_parser.set_defaults(run=_export)
+    unreal_parser = commands.add_parser("unreal", help="work with the local Unreal Engine")
+    unreal_commands = unreal_parser.add_subparsers(dest="unreal_command", required=True)
+    unreal_commands.add_parser("setup", help="read the MetaHuman skeleton from Unreal Engine 5.8 and keep it").set_defaults(run=_unreal_setup)
     commands.add_parser("gui", help="open the graphical interface").set_defaults(run=_gui)
     args = parser.parse_args(argv)
     try:

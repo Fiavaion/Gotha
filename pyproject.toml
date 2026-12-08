@@ -5,7 +5,7 @@ description = "Markerless motion capture from ordinary cameras to MetaHuman anim
 requires-python = ">=3.11"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "braceexpand>=0.1.7",
     "einops>=0.8.2",

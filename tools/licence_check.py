@@ -22,6 +22,7 @@ MANIFEST = ROOT / "src" / "gotha" / "models" / "manifest.json"
 LOCK = ROOT / "uv.lock"
 BANNED_SEGMENTS = {"smpl", "smplx", "smplh", "smplify", "mano"}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_GIT_SHA1 = re.compile(r"[0-9a-f]{40}")  # git blob id, for small files a gated repository publishes no SHA-256 of
 
 
 def load_policy(path: Path = POLICY) -> dict:
@@ -123,8 +124,8 @@ def check_model(entry: dict, policy: dict) -> list[str]:
     for item in entry.get("files", []):
         if urlsplit(item.get("url", "")).scheme != "https":
             found.append(f"model {model_id}: url '{item.get('url', '')}' is not HTTPS")
-        if not _SHA256.fullmatch(item.get("sha256", "")):
-            found.append(f"model {model_id}: {item.get('path', '?')} has no valid sha256")
+        if not (_SHA256.fullmatch(item.get("sha256") or "") or _GIT_SHA1.fullmatch(item.get("git_sha1") or "")):
+            found.append(f"model {model_id}: {item.get('path', '?')} has no valid sha256 or git_sha1")
     return found
 
 
