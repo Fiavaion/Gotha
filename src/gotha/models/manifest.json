@@ -1,0 +1,38 @@
+{
+  "models": [
+    {
+      "id": "rtmdet-m-person",
+      "description": "RTMDet-m person detector (640x640), ONNX with baked-in NMS, from OpenMMLab mmpose.",
+      "licence": "Apache-2.0",
+      "licence_url": "https://github.com/open-mmlab/mmpose/blob/main/LICENSE",
+      "training_data_note": "The code and weights are released under Apache-2.0. The weights were trained on the COCO and Objects365 person images, which carry their own terms that are not stated on the model page.",
+      "files": [
+        {
+          "url": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmdet_m_8xb32-100e_coco-obj365-person-235e8209.zip",
+          "sha256": "716262a99aec134232e2420ae2b1c5bd4a5c0c9a0bd5484067cd1920f881f32e",
+          "size": 102164321,
+          "member": "20230831/rtmdet_onnx/rtmdet_m_8xb32-100e_coco-obj365-person-235e8209/end2end.onnx",
+          "member_sha256": "4f4d7e07350b1753299111d1ae500fd64447a5b0e38e4bacbefab6573c742d30",
+          "path": "end2end.onnx"
+        }
+      ]
+    },
+    {
+      "id": "rtmw-l-wholebody-256x192",
+      "description": "RTMW-l whole-body pose (133 keypoints, 256x192 input), ONNX, from OpenMMLab mmpose.",
+      "licence": "Apache-2.0",
+      "licence_url": "https://github.com/open-mmlab/mmpose/blob/main/LICENSE",
+      "training_data_note": "The code and weights are released under Apache-2.0. The weights were trained on a mix of public pose datasets (COCO-WholeBody, Halpe, UBody and others), which carry their own terms that are not stated on the model page.",
+      "files": [
+        {
+          "url": "https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-256x192_20231122.zip",
+          "sha256": "1e3e77558dfc199129bfff1c583e51b4ee190914de6ae30688243c20163c148c",
+          "size": 212739469,
+          "member": "end2end.onnx",
+          "member_sha256": "9a9bc17c13ff0a1e37507f45a037a21bc410cd08374b0e664c57d0080843aa58",
+          "path": "end2end.onnx"
+        }
+      ]
+    }
+  ]
+}
