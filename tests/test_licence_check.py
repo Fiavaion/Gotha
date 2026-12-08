@@ -132,12 +132,107 @@ def test_model_needs_https_and_a_hash(policy):
     assert any("model.onnx has no valid sha256" in line for line in lines)
 
 
-def test_markers_select_requirements_for_this_machine():
-    assert licence_check.requirement_name("numpy>=2.0") == "numpy"
-    assert licence_check.requirement_name("pkg[extra]>=1; sys_platform == 'nowhere'") is None
-    assert licence_check.requirement_name("pkg; python_version >= '3.9' and sys_platform != 'nowhere'") == "pkg"
-    assert licence_check.requirement_name("pkg; extra == 'dev'") is None
-    assert licence_check.requirement_name("pkg; (sys_platform == 'nowhere' or python_version < '3.100') and os_name != 'x'") == "pkg"
+def test_markers_are_evaluated_for_each_target_not_this_machine():
+    windows = licence_check.target_environment("windows-x86_64", "3.11")
+    arm = licence_check.target_environment("linux-aarch64", "3.13")
+    holds = licence_check.marker_holds
+    assert holds(None, windows) and holds("sys_platform == 'win32'", windows) and not holds("sys_platform == 'win32'", arm)
+    assert holds("platform_machine == 'aarch64' or platform_machine == 'x86_64'", arm)
+    assert not holds("platform_machine == 'aarch64' or platform_machine == 'x86_64'", windows)
+    assert holds("python_full_version < '3.12'", windows) and not holds("python_full_version < '3.12'", arm)
+    assert not holds("extra == 'dev'", windows)
+    assert holds("(sys_platform == 'nowhere' or python_version < '3.100') and os_name != 'x'", arm)
+    with pytest.raises(ValueError, match="platform_release"):
+        holds("platform_release == '6.1'", arm)
+
+
+_FIXTURE_LOCK = """
+version = 1
+requires-python = ">=3.11"
+
+[[package]]
+name = "gotha"
+version = "0.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "server-only", marker = "sys_platform == 'linux'" },
+    { name = "mystery", marker = "sys_platform == 'win32'" },
+]
+
+[package.dev-dependencies]
+dev = [{ name = "dev-tool" }]
+
+[[package]]
+name = "server-only"
+version = "1.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "mystery"
+version = "2.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "dev-tool"
+version = "3.0"
+source = { registry = "https://pypi.org/simple" }
+"""
+
+
+def _fixture_run(tmp_path, monkeypatch, policy_extra: str = ""):
+    """The check on a fixture lock and the real policy plus `policy_extra`, run as if on Windows."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    lock = tmp_path / "uv.lock"
+    lock.write_text(_FIXTURE_LOCK, encoding="utf-8")
+    policy = tmp_path / "policy.toml"
+    policy.write_text(licence_check.POLICY.read_text(encoding="utf-8") + policy_extra, encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"models": [model()]}), encoding="utf-8")
+    return licence_check.run(manifest, policy, lock)
+
+
+def test_a_linux_only_agpl_package_is_caught_on_windows(tmp_path, monkeypatch):
+    reviewed = """
+[licences.server-only]
+licence = "AGPL-3.0-only"
+url = "https://example.org/server-only/LICENSE"
+
+[licences.mystery]
+licence = "MIT"
+url = "https://example.org/mystery/LICENSE"
+"""
+    summary, violations = _fixture_run(tmp_path, monkeypatch, reviewed)
+    assert violations == ["server-only: 'AGPL-3.0-only' is denied (1.0) [linux-x86_64, linux-aarch64]"]
+    assert summary == ["windows-x86_64: 2 packages checked", "linux-x86_64: 2 packages checked",
+                       "linux-aarch64: 2 packages checked", "1 models checked"]
+
+
+def test_a_package_with_no_licence_anywhere_fails(tmp_path, monkeypatch):
+    reviewed = '\n[licences.server-only]\nlicence = "MIT"\nurl = "https://example.org/server-only/LICENSE"\n'
+    _, violations = _fixture_run(tmp_path, monkeypatch, reviewed)
+    assert violations == ["mystery: not the same on every target and Python, so the policy needs a reviewed [licences] "
+                          "entry for it (2.0) [windows-x86_64]"]
+
+
+def test_a_package_every_target_installs_is_read_from_installed_metadata(policy):
+    version = licence_check.metadata.version("pytest")
+    assert licence_check.locked_package_problem("pytest", version, True, policy) is None
+    assert "run uv sync" in licence_check.locked_package_problem("pytest", "0.0.1", True, policy)
+    reviewed = copy.deepcopy(policy)
+    reviewed["licences"] = {"pytest": {"licence": "AGPL-3.0-only", "url": "https://example.org/"}}
+    assert "is denied" in licence_check.locked_package_problem("pytest", version, True, reviewed)
+
+
+def test_a_reviewed_entry_needs_an_https_url(tmp_path, monkeypatch):
+    reviewed = '\n[licences.server-only]\nlicence = "MIT"\n\n[licences.mystery]\nlicence = "MIT"\nurl = "http://example.org/"\n'
+    _, violations = _fixture_run(tmp_path, monkeypatch, reviewed)
+    assert violations == ["policy [licences.server-only] needs a licence and an https url",
+                          "policy [licences.mystery] needs a licence and an https url"]
+
+
+def test_an_nvidia_package_without_its_own_exception_fails(policy):
+    assert "nvidia-cublas" in policy["exceptions"]
+    assert "no licence found" in licence_check.check_package("nvidia-unreviewed", None, policy)
 
 
 def test_cli_exits_1_for_a_banned_model(tmp_path, capsys):
@@ -147,7 +242,8 @@ def test_cli_exits_1_for_a_banned_model(tmp_path, capsys):
     assert "VIOLATION model smpl-body" in capsys.readouterr().out
 
 
-def test_real_environment_and_manifest_are_clean():
+def test_real_lock_and_manifest_are_clean_for_every_target():
     summary, violations = licence_check.run()
     assert violations == []
-    assert "packages" in summary and "5 models checked" in summary
+    assert [line.split(":")[0] for line in summary[:3]] == ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+    assert summary[3] == "5 models checked"

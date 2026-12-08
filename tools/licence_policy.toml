@@ -34,14 +34,127 @@ denied = [
   'research[- ]only',
 ]
 
-# Per-package exceptions, keyed by normalised distribution name (lower case, runs of - _ . become -).
-# `licence` is what the package is really under; `reason` says why the metadata is not enough.
-#
-# Example:
-# [exceptions.some-package]
-# licence = "NVIDIA Software License Agreement (proprietary, redistributable)"
-# reason = "Metadata names no licence; the wheel ships the agreement that allows redistribution."
+# Reviewed licences of locked packages that not every target and Python installs at the same version,
+# so not every checking machine has their metadata. Keyed by normalised distribution name (lower case,
+# runs of - _ . become -). `licence` was read from `url` and is checked by the rules above; installed
+# metadata of the locked version is checked as well where it is present.
+[licences]
+
+[licences.cuda-bindings]
+licence = "Apache-2.0"
+url = "https://pypi.org/project/cuda-bindings/13.5.1/"
+
+[licences.cuda-pathfinder]
+licence = "Apache-2.0"
+url = "https://pypi.org/project/cuda-pathfinder/1.9.1/"
+
+[licences.networkx]
+licence = "BSD-3-Clause"
+url = "https://github.com/networkx/networkx/blob/main/LICENSE.txt"
+
+[licences.numpy]
+licence = "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+url = "https://github.com/numpy/numpy/blob/main/LICENSE.txt"
+
+[licences.nvidia-nvtx]
+licence = "Apache-2.0"
+url = "https://pypi.org/project/nvidia-nvtx/13.0.85/"
+
+[licences.pyside6-essentials]
+licence = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+url = "https://pypi.org/project/PySide6-Essentials/6.12.1/"
+
+[licences.scipy]
+licence = "BSD-3-Clause"
+url = "https://github.com/scipy/scipy/blob/main/LICENSE.txt"
+
+[licences.shiboken6]
+licence = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+url = "https://pypi.org/project/shiboken6/6.12.1/"
+
+[licences.triton]
+licence = "MIT"
+url = "https://pypi.org/project/triton/3.8.0/"
+
+# Per-package exceptions: licences that are not on the allow list but were reviewed and accepted, keyed
+# like [licences]. `licence` is what the package is really under, `url` where it was read, and `reason`
+# why it is acceptable. An exception's licence must still not match `denied`.
 [exceptions]
+
+[exceptions.cuda-toolkit]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA's CUDA Toolkit metapackage; its metadata names no licence. Linux targets only."
+
+[exceptions.nvidia-cublas]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cuda-cupti]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cuda-nvrtc]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cuda-runtime]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cufft]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cufile]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-curand]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cusolver]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cusparse]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-nvjitlink]
+licence = "NVIDIA CUDA Toolkit End User License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/eula/index.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cudnn-cu13]
+licence = "NVIDIA cuDNN Software License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/deeplearning/cudnn/latest/reference/eula.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-cusparselt-cu13]
+licence = "NVIDIA cuSPARSELt Software License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/cuda/cusparselt/license.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-nvshmem-cu13]
+licence = "NVIDIA NVSHMEM Software License Agreement (proprietary, redistributable)"
+url = "https://docs.nvidia.com/nvshmem/api/sla.html"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
+
+[exceptions.nvidia-nccl-cu13]
+licence = "NVIDIA NCCL (the wheel's metadata names no licence; the NCCL source is Apache-2.0 with BSD parts)"
+url = "https://github.com/NVIDIA/nccl/blob/master/LICENSE.txt"
+reason = "NVIDIA CUDA runtime library, redistributable under NVIDIA's terms; not SMPL-family, AGPL or non-commercial. Linux targets only."
 
 # Models whose manifest licence is custom, keyed by model id. `licence` must equal the manifest
 # licence exactly, so a changed licence needs a fresh decision. `reason` records who accepted it and why.

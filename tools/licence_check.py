@@ -1,14 +1,16 @@
 """Licence gate: fails when a dependency or a model breaks the project's licensing decision.
 
 Run with `uv run python tools/licence_check.py`. Exit code 0 when clean, 1 with one line per violation.
+It checks the dependency set uv.lock gives each supported target (Windows x86-64, Linux x86-64 and
+Linux ARM64), with the same result whichever machine runs it, and makes no network request. A package
+that every target installs at the same version is read from its installed metadata (after `uv sync`).
+Any other package needs a reviewed [licences] entry or an exception in the policy, or it fails.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
-import platform
 import re
 import sys
 import tomllib
@@ -91,7 +93,7 @@ def check_package(name: str, licence: str | None, policy: dict) -> str | None:
     if exception:
         return f"{name}: exception licence '{exception['licence']}' is denied" if _denied(exception["licence"], policy) else None
     if not licence:
-        return f"{name}: no licence found in its metadata"
+        return f"{name}: no licence found in its installed metadata or in the policy's reviewed [licences]"
     problem = licence_problem(licence, policy)
     return f"{name}: {problem}" if problem else None
 
@@ -148,24 +150,25 @@ def distribution_licence(dist: metadata.Distribution) -> str | None:
 
 _MARKER_TOKEN = re.compile(r"\s*(\(|\)|not\s+in\b|in\b|and\b|or\b|===|==|!=|<=|>=|<|>|'[^']*'|\"[^\"]*\"|[A-Za-z_][A-Za-z0-9_.]*)")
 
+# The platforms the app and its solve server run on (the portability decision), as PEP 508 marker values.
+TARGETS = {
+    "windows-x86_64": {"os_name": "nt", "sys_platform": "win32", "platform_system": "Windows", "platform_machine": "AMD64"},
+    "linux-x86_64": {"os_name": "posix", "sys_platform": "linux", "platform_system": "Linux", "platform_machine": "x86_64"},
+    "linux-aarch64": {"os_name": "posix", "sys_platform": "linux", "platform_system": "Linux", "platform_machine": "aarch64"},
+}
+# Every CPython the project supports (requires-python >= 3.11); a target's set is the union over them.
+PYTHONS = ("3.11", "3.12", "3.13", "3.14")
 
-def marker_holds(marker: str | None) -> bool:
-    """Evaluate a PEP 508 environment marker for this machine (extras are never requested)."""
+
+def target_environment(target: str, python: str) -> dict[str, str]:
+    return {**TARGETS[target], "python_version": python, "python_full_version": f"{python}.0",
+            "implementation_name": "cpython", "platform_python_implementation": "CPython", "extra": ""}
+
+
+def marker_holds(marker: str | None, env: dict[str, str]) -> bool:
+    """Evaluate a PEP 508 environment marker in `env`. A variable `env` lacks raises ValueError."""
     if not marker:
         return True
-    env = {
-        "python_version": ".".join(map(str, sys.version_info[:2])),
-        "python_full_version": platform.python_version(),
-        "os_name": os.name,
-        "sys_platform": sys.platform,
-        "platform_system": platform.system(),
-        "platform_machine": platform.machine(),
-        "platform_release": platform.release(),
-        "platform_version": platform.version(),
-        "platform_python_implementation": platform.python_implementation(),
-        "implementation_name": sys.implementation.name,
-        "extra": "",
-    }
     tokens = _MARKER_TOKEN.findall(marker)
     position = 0
 
@@ -179,7 +182,11 @@ def marker_holds(marker: str | None) -> bool:
 
     def operand() -> str:
         token = take()
-        return token[1:-1] if token[0] in "'\"" else env[token]
+        if token[0] in "'\"":
+            return token[1:-1]
+        if token not in env:
+            raise ValueError(f"marker {marker!r} uses {token}, which the check does not model")
+        return env[token]
 
     def compare(left: str, op: str, right: str) -> bool:
         if op in ("in", "not in"):
@@ -217,54 +224,105 @@ def marker_holds(marker: str | None) -> bool:
     return expression()
 
 
-def requirement_name(requirement: str) -> str | None:
-    """Name of a requirement whose marker holds here, else None."""
-    match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)[^;]*(?:;(.*))?$", requirement)
-    return match.group(1) if match and marker_holds(match.group(2)) else None
-
-
-def dependency_closure(root: str = "gotha") -> tuple[dict[str, metadata.Distribution], list[str]]:
-    """Installed distributions reachable from `root`, and the names that are required but not installed."""
-    found: dict[str, metadata.Distribution] = {}
-    missing: list[str] = []
-    queue = [root]
+def locked_packages(lock: dict, env: dict[str, str], root: str = "gotha") -> set[tuple[str, str]]:
+    """(name, version) of every package in `lock` that installing `root` brings in `env`, with
+    requested extras and without development groups. A dependency the lock cannot resolve raises ValueError."""
+    by_name: dict[str, list[dict]] = {}
+    for package in lock["package"]:
+        by_name.setdefault(normalise(package["name"]), []).append(package)
+    extras: dict[tuple[str, str], set[str]] = {}
+    queue = [{"name": root}]
     while queue:
-        name = normalise(queue.pop())
-        if name in found or name in missing:
+        dependency = queue.pop()
+        if not marker_holds(dependency.get("marker"), env):
             continue
-        try:
-            dist = metadata.distribution(name)
-        except metadata.PackageNotFoundError:
-            missing.append(name)
-            continue
-        found[name] = dist
-        queue += [n for r in dist.requires or [] if (n := requirement_name(r))]
-    return found, missing
+        candidates = [p for p in by_name.get(normalise(dependency["name"]), [])
+                      if dependency.get("version") in (None, p["version"])]
+        if len(candidates) != 1:
+            raise ValueError(f"uv.lock has {len(candidates)} packages matching {dependency}")
+        package = candidates[0]
+        key = (normalise(package["name"]), package["version"])
+        if key not in extras:
+            extras[key] = set()
+            queue += package.get("dependencies", [])
+        for extra in set(dependency.get("extra", [])) - extras[key]:
+            extras[key].add(extra)
+            queue += package.get("optional-dependencies", {}).get(extra, [])
+    return set(extras)
 
 
-def run(manifest: Path = MANIFEST, policy_path: Path = POLICY, lock: Path = LOCK) -> tuple[str, list[str]]:
-    """Run every check. Returns the summary line and the violations."""
+def _installed(name: str, version: str) -> metadata.Distribution | None:
+    try:
+        dist = metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        return None
+    return dist if dist.version == version else None
+
+
+def locked_package_problem(name: str, version: str, everywhere: bool, policy: dict) -> str | None:
+    """Check one locked package. One that is not the same version on every target and Python is not
+    installed on every checking machine, so it needs a reviewed [licences] entry (or an exception): that
+    keeps the result the same whichever machine runs the check. Installed metadata of this exact version
+    is checked as well wherever it is present."""
+    if normalise(name) in policy.get("exceptions", {}) or banned_segment(name):
+        return check_package(name, None, policy)
+    dist = _installed(name, version)
+    if reviewed := policy.get("licences", {}).get(normalise(name)):
+        problems = [check_package(name, reviewed["licence"], policy)]
+        if dist is not None:
+            problems.append(check_package(name, distribution_licence(dist), policy))
+        return "; ".join(problem for problem in problems if problem) or None
+    if not everywhere:
+        return f"{name}: not the same on every target and Python, so the policy needs a reviewed [licences] entry for it"
+    if dist is None:
+        return f"{name}: {version} is not installed here, so its licence cannot be read: run uv sync"
+    return check_package(name, distribution_licence(dist), policy)
+
+
+def policy_problems(policy: dict) -> list[str]:
+    """Every reviewed licence and exception must name its licence and the https page it was read from."""
+    return [
+        f"policy [{table}.{name}] needs a licence and an https url"
+        for table in ("licences", "exceptions") for name, entry in policy.get(table, {}).items()
+        if not entry.get("licence") or urlsplit(entry.get("url", "")).scheme != "https"
+    ]
+
+
+def run(manifest: Path = MANIFEST, policy_path: Path = POLICY, lock_path: Path = LOCK) -> tuple[list[str], list[str]]:
+    """Run every check, for every target, offline. Returns the summary lines and the violations."""
     policy = load_policy(policy_path)
-    dists, missing = dependency_closure()
-    violations = [f"{name}: required but not installed, so its licence cannot be checked" for name in missing]
-    for name, dist in sorted(dists.items()):
-        if problem := check_package(name, distribution_licence(dist), policy):
-            violations.append(problem)
-    for package in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]:
+    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    violations = policy_problems(policy)
+    summary = []
+    try:
+        sets = {(target, python): locked_packages(lock, target_environment(target, python))
+                for target in TARGETS for python in PYTHONS}
+    except (ValueError, KeyError) as error:
+        return [], violations + [f"uv.lock: the locked dependency sets cannot be read: {error}"]
+    everywhere = set.intersection(*sets.values())
+    problems: dict[str, list[str]] = {}  # violation -> the targets it holds for
+    for target in TARGETS:
+        packages = set().union(*(sets[target, python] for python in PYTHONS))
+        for name, version in sorted(packages):
+            if problem := locked_package_problem(name, version, (name, version) in everywhere, policy):
+                problems.setdefault(f"{problem} ({version})", []).append(target)
+        summary.append(f"{target}: {len(packages)} packages checked")
+    violations += [f"{problem} [{', '.join(targets)}]" for problem, targets in problems.items()]
+    for package in lock["package"]:
         word = banned_segment(package["name"])
         if word:
             violations.append(f"uv.lock: package '{package['name']}' contains banned SMPL-family word '{word}'")
     models = json.loads(manifest.read_text(encoding="utf-8"))["models"]
     for entry in models:
         violations += check_model(entry, policy)
-    return f"{len(dists)} packages, {len(models)} models checked", violations
+    return summary + [f"{len(models)} models checked"], violations
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check dependency and model licences against the project policy.")
     parser.add_argument("--manifest", type=Path, default=MANIFEST, help="model manifest to check")
     summary, violations = run(parser.parse_args(argv).manifest)
-    print(summary)
+    print("\n".join(summary))
     for line in violations:
         print(f"VIOLATION {line}")
     return 1 if violations else 0
