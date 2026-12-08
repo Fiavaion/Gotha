@@ -62,6 +62,7 @@ These are fixed. Changing one needs the owner's approval and an ADR.
 - **Licensing:** MHR is the internal body model. No SMPL-family code or weights, and no
   AGPL or non-commercial dependency, enters the repository, the default build or the
   installer. Research models may only be user-installed extensions.
+  The app's own code is Apache 2.0 (ADR-0002).
 - **Models:** RTMDet and RTMW for keypoints, SAM 3D Body for mesh recovery. Weights
   download on first run behind a licence screen. They are never committed.
 - **Privacy:** no cloud calls and no telemetry. The only network use is LAN streams and
