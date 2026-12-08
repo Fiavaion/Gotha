@@ -1,11 +1,11 @@
-"""The real backend on the GPU, with the stand-in checkpoint (random weights in the release layout).
+"""The real backend on the GPU, with stand-in weights (random weights in the release layout).
 
-Generate it with `uv run python .scratch/sam3d-standin/make_standin.py`, after `gotha models fetch
-mhr-lod1-torchscript sam-3d-body-code`. With the released weights, point STANDIN at a manifest that lists them.
+Write them with `uv run python tools/standin_weights.py <folder>` and set GOTHA_STANDIN=<folder>.
 """
 
 import contextlib
 import io
+import os
 from pathlib import Path
 
 import numpy as np
@@ -14,17 +14,18 @@ import torch
 
 from gotha.models import ModelStore
 
-STANDIN = Path(__file__).resolve().parents[2] / ".scratch" / "sam3d-standin"
+STANDIN = os.environ.get("GOTHA_STANDIN")
 
 pytestmark = [
     pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA graphics card"),
-    pytest.mark.skipif(not (STANDIN / "manifest.json").is_file(), reason=f"no stand-in checkpoint in {STANDIN}"),
+    pytest.mark.skipif(not STANDIN, reason="set GOTHA_STANDIN to a folder written by tools/standin_weights.py"),
 ]
 
 
 @pytest.fixture(scope="module")
 def store():
-    store = ModelStore(STANDIN / "models", shared=ModelStore().root, manifest=STANDIN / "manifest.json")
+    folder = Path(STANDIN)
+    store = ModelStore(folder / "models", shared=ModelStore().root, manifest=folder / "manifest.json")
     if not all(store.is_installed(m) for m in ("sam-3d-body-vith", "sam-3d-body-code", "mhr-lod1-torchscript")):
         pytest.skip("the stand-in, the SAM 3D Body code or MHR is not installed")
     return store
