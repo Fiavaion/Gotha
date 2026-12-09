@@ -109,10 +109,16 @@ def export(perf):
     performer_mesh = settings.get_editor_property("target_skeleton_or_skeletal_mesh")
     if not performer or not isinstance(performer_mesh, unreal.SkeletalMesh):
         raise RuntimeError("The performance export produced no body animation.")
-    retargeted = unreal.IKRetargetBatchOperation.duplicate_and_retarget(
-        [unreal.EditorAssetLibrary.find_asset_data(performer.get_path_name())], performer_mesh,
-        unreal.load_asset(METAHUMAN_BODY), unreal.load_asset(RETARGETER), "_Performer", "_MetaHuman", "", "",
-        PACKAGE, False, False, True)
+    inputs = unreal.IKRetargetBatchOperationInputs()
+    inputs.assets_to_retarget = [unreal.EditorAssetLibrary.find_asset_data(performer.get_path_name())]
+    inputs.source_mesh = performer_mesh
+    inputs.target_mesh = unreal.load_asset(METAHUMAN_BODY)
+    inputs.ik_retarget_asset = unreal.load_asset(RETARGETER)
+    inputs.search, inputs.replace = "_Performer", "_MetaHuman"
+    inputs.target_path = PACKAGE
+    inputs.include_referenced_assets = False
+    inputs.overwrite_existing_files = True
+    retargeted = unreal.IKRetargetBatchOperation.run_batch_retarget(inputs)
     anim = next((data.get_asset() for data in retargeted if isinstance(data.get_asset(), unreal.AnimSequence)), None)
     if anim is None:
         raise RuntimeError("The retarget onto the MetaHuman body produced no animation.")
