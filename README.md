@@ -89,8 +89,12 @@ Things to know first:
 - The first export reads the MetaHuman skeleton from your own Unreal Engine 5.8 install,
   which takes about half a minute. Set `GOTHA_UNREAL` if the engine is not where the Epic
   launcher put it.
-- Keep the camera level. With one camera, Gotha takes the camera's up as the world's up,
-  so a tilted camera gives a leaning character. Levelling from the floor is not built yet.
+- With one camera, Gotha finds the floor from where the feet stand still and levels the
+  world to it, so a tilted camera does not give a leaning character. That needs the
+  performer to move around: planted feet covering at least 60 cm in one direction and
+  30 cm across it. A performer who stands in one spot or walks a narrow straight line
+  still needs a level camera; `solve/body.json` records under `levelling` whether the
+  world was levelled, by how much, and if not, why.
 - `tools/epic_baseline/run.py` solves the same clip with Epic's own markerless body
   tracker, for comparison.
 

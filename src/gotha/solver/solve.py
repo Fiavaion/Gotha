@@ -6,6 +6,7 @@ import json
 import re
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import Protocol
 
@@ -102,7 +103,9 @@ def solve_take(
             torch.cuda.empty_cache()
         motion = smooth_take(model_params, shape_params, camera_translation, box_scores, float(take.frame_rate), cutoff_hz)
         skeleton = skeleton or MhrSkeleton(store, "cuda" if cuda else "cpu")
-        rotations, positions = place_in_world(skeleton, motion.shape_params, motion.model_params, motion.camera_translation)
+        rotations, positions, levelling = place_in_world(
+            skeleton, motion.shape_params, motion.model_params, motion.camera_translation, float(take.frame_rate),
+        )
         rest_rotations, rest_positions = rest_pose(skeleton, motion.shape_params, motion.model_params)
     except RuntimeError as error:
         if isinstance(error, torch.OutOfMemoryError) or _ALLOCATION_FAILED.search(str(error)):
@@ -134,6 +137,7 @@ def solve_take(
             "cutoff_hz": cutoff_hz, "precision": precision, "hands": hands,
             "shape_score_threshold": SHAPE_SCORE_THRESHOLD,
         },
+        "levelling": asdict(levelling),
         "metrics": {
             "frame_count": count,
             "frames_solved": int(detected.sum()),
