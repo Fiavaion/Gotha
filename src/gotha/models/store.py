@@ -36,7 +36,6 @@ class ModelFile:
     member_sha256: str | None  # of the extracted member file
     tree_sha256: str | None = None  # of the extracted member folder (see _tree_sha256_of)
     git_sha1: str | None = None  # git blob id of the downloaded file, when it is pinned by that instead of sha256
-    lfs_pointer_sha1: str | None = None  # git blob id of the file's Git LFS pointer, for a gated LFS file with no SHA-256
 
     @property
     def is_tree(self) -> bool:
@@ -44,8 +43,8 @@ class ModelFile:
 
     @property
     def stored_hash(self) -> str:
-        """The pinned hash of what is stored: tree, member or file (SHA-256, git blob id or LFS pointer blob id)."""
-        return self.tree_sha256 or self.member_sha256 or self.sha256 or self.git_sha1 or self.lfs_pointer_sha1
+        """The pinned hash of what is stored: tree, member or file (SHA-256 or git blob id)."""
+        return self.tree_sha256 or self.member_sha256 or self.sha256 or self.git_sha1
 
 
 @dataclass(frozen=True)
@@ -69,14 +68,13 @@ def _parse_file(model_id: str, entry: dict) -> ModelFile:
     model_file = ModelFile(
         entry["url"], entry.get("sha256"), int(entry["size"]), entry["path"],
         entry.get("member"), entry.get("member_sha256"), entry.get("tree_sha256"), entry.get("git_sha1"),
-        entry.get("lfs_pointer_sha1"),
     )
-    pins = [(model_file.sha256, _SHA256), (model_file.git_sha1, _SHA1), (model_file.lfs_pointer_sha1, _SHA1)]
+    pins = [(model_file.sha256, _SHA256), (model_file.git_sha1, _SHA1)]
     given = [(value, pattern) for value, pattern in pins if value is not None]
     if len(given) != 1 or not all(isinstance(value, str) and pattern.fullmatch(value) for value, pattern in given):
         raise GothaError(
             "manifest_invalid",
-            f"Model {model_id}: {model_file.path} needs exactly one of a SHA-256, a git blob SHA-1 or an LFS pointer SHA-1.",
+            f"Model {model_id}: {model_file.path} needs exactly one of a SHA-256 or a git blob SHA-1.",
         )
     inner = {"file": model_file.member_sha256, "folder": model_file.tree_sha256}
     expected = None if not model_file.member else "folder" if model_file.is_tree else "file"
@@ -131,12 +129,6 @@ def _git_blob_sha1_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _lfs_pointer_sha1(sha256: str, size: int) -> str:
-    """The git blob id of the Git LFS pointer file of a file with this SHA-256 and size."""
-    pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{sha256}\nsize {size}\n".encode()
-    return hashlib.sha1(b"blob %d\0" % len(pointer) + pointer).hexdigest()
-
-
 def _tree_sha256_of(folder: Path) -> str:
     """SHA-256 over every file below `folder`, in sorted relative POSIX path order: path, NUL, file SHA-256."""
     digest = hashlib.sha256()
@@ -150,8 +142,6 @@ def _stored_hash_of(path: Path, model_file: ModelFile) -> str:
         return _tree_sha256_of(path)
     if model_file.member or model_file.sha256:
         return _sha256_of(path)
-    if model_file.lfs_pointer_sha1:
-        return _lfs_pointer_sha1(_sha256_of(path), path.stat().st_size)
     return _git_blob_sha1_of(path)
 
 
@@ -327,8 +317,7 @@ class ModelStore:
                 raise GothaError("model_download_failed", f"Could not download {model_file.url}: {error}") from error
             except OSError as error:  # urllib's URLError is an OSError subclass
                 raise GothaError("model_download_failed", f"Could not download {model_file.url}: {error}") from error
-            found = _lfs_pointer_sha1(digest.hexdigest(), received) if model_file.lfs_pointer_sha1 else digest.hexdigest()
-            if found != (model_file.sha256 or model_file.git_sha1 or model_file.lfs_pointer_sha1):
+            if digest.hexdigest() != (model_file.sha256 or model_file.git_sha1):
                 raise GothaError("model_hash_mismatch", f"{model_file.url} does not match its pinned hash; the file was deleted.")
             if model_file.is_tree:
                 shutil.rmtree(extracted, ignore_errors=True)

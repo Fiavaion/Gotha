@@ -2,6 +2,7 @@
 
 import copy
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -38,7 +39,7 @@ def test_the_real_manifest_loads_with_the_new_models():
     weights = models["sam-3d-body-vith"]
     assert weights.hf_access_page == "https://huggingface.co/facebook/sam-3d-body-vith"
     checkpoint, config = weights.file("model.ckpt"), weights.file("model_config.yaml")
-    assert checkpoint.lfs_pointer_sha1 and checkpoint.size and not (checkpoint.sha256 or checkpoint.git_sha1)
+    assert re.fullmatch(r"[0-9a-f]{64}", checkpoint.sha256) and checkpoint.size == 1691205237 and not checkpoint.git_sha1
     assert config.git_sha1 and config.size
     assert all("/resolve/f7f4ba4f67739e297f291639afb7c59041745367/" in f.url for f in weights.files)
 
@@ -50,8 +51,7 @@ def test_a_sam_licensed_entry_needs_its_accepted_line(policy):
     assert any("'SAM License' is not on the allow list" in line for line in licence_check.check_model(_sam_entry(), without))
 
 
-def test_the_licence_check_accepts_any_of_the_three_pins_and_rejects_none(policy):
+def test_the_licence_check_accepts_either_pin_and_rejects_none(policy):
     assert licence_check.check_model(_sam_entry(git_sha1=None, sha256="a" * 64), policy) == []
-    assert licence_check.check_model(_sam_entry(git_sha1=None, lfs_pointer_sha1="c" * 40), policy) == []
     lines = licence_check.check_model(_sam_entry(git_sha1=None), policy)
-    assert any("has no valid sha256, git_sha1 or lfs_pointer_sha1" in line for line in lines)
+    assert any("has no valid sha256 or git_sha1" in line for line in lines)

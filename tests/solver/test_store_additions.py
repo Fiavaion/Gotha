@@ -1,4 +1,4 @@
-"""Model store additions for SAM 3D Body: folder members, Hugging Face authorisation, git blob and LFS pointer pins."""
+"""Model store additions for SAM 3D Body: folder members, Hugging Face authorisation, git blob pins."""
 
 import hashlib
 import http.server
@@ -25,12 +25,6 @@ def _sha(data: bytes) -> str:
 
 def _blob(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-
-
-def _lfs_pointer_blob(data: bytes) -> str:
-    """What Hugging Face publishes as the id of an LFS file: the git blob id of its pointer file."""
-    pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n" % (_sha(data).encode(), len(data))
-    return _blob(pointer)
 
 
 def _code_zip(extra: dict[str, bytes] | None = None) -> bytes:
@@ -174,7 +168,7 @@ def test_a_backslash_in_an_archive_member_name_is_refused(tmp_path, server):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         info = zipfile.ZipInfo("placeholder")
-        info.filename = "repo-abc/pkg/sub\mod.py"  # set after construction, which would turn "\" into "/" on Windows
+        info.filename = r"repo-abc/pkg/sub\mod.py"  # set after construction, which would turn "\" into "/" on Windows
         archive.writestr(info, CODE["pkg/sub/mod.py"])
     data = buffer.getvalue()
     server.state["files"]["/code.zip"] = data
@@ -211,38 +205,23 @@ def test_a_shared_tree_is_used_only_when_its_hash_matches(code_store, tmp_path):
 
 
 @pytest.fixture
-def lfs(tmp_path, server):
+def weights(tmp_path, server):
     server.state["files"]["/model.ckpt"] = WEIGHTS
-    entry = {"url": f"{server.base}/model.ckpt", "lfs_pointer_sha1": _lfs_pointer_blob(WEIGHTS), "size": len(WEIGHTS), "path": "model.ckpt"}
+    entry = {"url": f"{server.base}/model.ckpt", "sha256": _sha(WEIGHTS), "size": len(WEIGHTS), "path": "model.ckpt"}
     store = ModelStore(tmp_path / "models", manifest=_manifest(tmp_path, [_model("weights", [entry])]))
     store.accept_licence("weights")
     return store
 
 
-def test_an_lfs_pointer_pin_verifies_the_download_and_the_stored_file(lfs):
-    lfs.fetch("weights")
-    assert lfs.verified_path("weights", "model.ckpt").read_bytes() == WEIGHTS
-    assert lfs.sha256("weights", "model.ckpt") == _lfs_pointer_blob(WEIGHTS)
-
-
-@pytest.mark.parametrize("served", [WEIGHTS[:-1] + b"x", WEIGHTS + b"x", WEIGHTS[:-1]], ids=["content", "longer", "shorter"])
-def test_an_lfs_pointer_pin_rejects_other_content_or_size(lfs, server, served):
-    server.state["files"]["/model.ckpt"] = served
+def test_a_changed_stored_file_is_rejected_before_use_and_removed(weights):
+    weights.fetch("weights")
+    (weights.root / "weights" / "model.ckpt").write_bytes(WEIGHTS + b"x")
     with pytest.raises(GothaError) as error:
-        lfs.fetch("weights")
-    assert error.value.code == "model_hash_mismatch"
-    assert not (lfs.root / "weights").exists()
-
-
-def test_an_lfs_pointer_pin_rejects_a_changed_stored_file_before_use_and_removes_it(lfs):
-    lfs.fetch("weights")
-    (lfs.root / "weights" / "model.ckpt").write_bytes(WEIGHTS + b"x")
-    with pytest.raises(GothaError) as error:
-        lfs.verified_path("weights", "model.ckpt")
+        weights.verified_path("weights", "model.ckpt")
     assert error.value.code == "model_unsupported"
-    assert not lfs.is_installed("weights")
-    lfs.fetch("weights")
-    assert lfs.verified_path("weights", "model.ckpt").read_bytes() == WEIGHTS
+    assert not weights.is_installed("weights")
+    weights.fetch("weights")
+    assert weights.verified_path("weights", "model.ckpt").read_bytes() == WEIGHTS
 
 
 def test_a_git_blob_pin_verifies_the_download(gated, server):
@@ -307,9 +286,6 @@ def test_the_token_is_in_no_exception_text(gated, server):
     {"sha256": None},
     {"sha256": "a" * 64, "git_sha1": "b" * 40},
     {"git_sha1": "b" * 39},
-    {"sha256": None, "lfs_pointer_sha1": "b" * 39},
-    {"lfs_pointer_sha1": "b" * 40},
-    {"sha256": None, "lfs_pointer_sha1": "b" * 40, "size": None},
     {"member": "repo/pkg/", "member_sha256": "c" * 64},
     {"member": "repo/file.bin", "tree_sha256": "c" * 64},
     {"tree_sha256": "c" * 64},

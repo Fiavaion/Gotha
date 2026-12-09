@@ -78,7 +78,7 @@
       "files": [
         {
           "url": "https://huggingface.co/facebook/sam-3d-body-vith/resolve/f7f4ba4f67739e297f291639afb7c59041745367/model.ckpt",
-          "lfs_pointer_sha1": "310f320463da28625318e171a286e052f7eaa6df",
+          "sha256": "3b1cb897f4bbd977bf81cbb0b30780a9582681ac642ee112865790ceb4d66056",
           "size": 1691205237,
           "path": "model.ckpt"
         },

@@ -116,7 +116,7 @@ def write_standin(folder: Path, store: ModelStore) -> Path:
             entry["training_data_note"] = "None: random weights."
             for item in entry["files"]:
                 path = target / item["path"]
-                for pin in ("sha256", "git_sha1", "lfs_pointer_sha1"):
+                for pin in ("sha256", "git_sha1"):
                     item.pop(pin, None)
                 item.update(sha256=_sha256_of(path), size=path.stat().st_size)
     out = folder / "manifest.json"

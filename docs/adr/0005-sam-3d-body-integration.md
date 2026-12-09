@@ -54,12 +54,11 @@ access blocked, the inference path made no network attempt.
   This keeps network-capable and telemetry-capable libraries out of the app.
 - **Loading.** The checkpoint is a pickle, which can run code when loaded. The app
   verifies it against its pin immediately before loading it.
-- **Pinning a gated file.** Hugging Face hides the SHA-256 of a gated file from accounts
-  without access, but publishes the size of the file and the git id of its Git LFS
-  pointer. The pointer is a fixed text made of the file's SHA-256 and size, so the
-  manifest pins that id, and the app checks a download by computing the SHA-256 and size
-  and rebuilding the pointer. The git id is a SHA-1, so this pin is weaker than a direct
-  SHA-256 pin, though no practical way is known to forge a second file that matches it.
+- **Pinning a gated file.** The checkpoint is pinned by its SHA-256 and size, like every
+  other downloaded file. Hugging Face shows the SHA-256 of a gated file only to accounts
+  with access, so it was read once by such an account and confirmed by hashing the
+  downloaded file. The app never needs the hash from Hugging Face at run time: it checks
+  the download and the stored file against the pin in the manifest.
 - **8 GB.** The solve runs in-process at batch size 1 with hands, at the precision the
   release configuration specifies. No reduced mode is built unless measurement with the
   released weights shows one is needed.
