@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-08
 **Status:** Accepted. The memory figures were measured with the released weights on
-2026-12-09 (below); solve time on idle 8 GB and 12 GB cards is still to be measured.
+2026-12-09 (below), with solve time on the idle 16 GB development card; real 8 GB and
+12 GB cards are still to be measured.
 **Deciders:** Project owner
 
 ## Context
@@ -39,8 +40,10 @@ precision (bf16):
 | 7.0 GB (8 GB card) | 3.15 GiB | 4.43 GiB (1.21 GiB in use before the solve) | Yes |
 | 11.0 GB (12 GB card) | 3.15 GiB | 4.43 GiB (1.21 GiB in use before the solve) | Yes |
 
-Peak memory does not depend on the cap. Time per frame was 1.0 to 1.4 s, on a card shared
-with another program's GPU work, so it is not an idle figure.
+Peak memory does not depend on the cap. On the idle card the solve took 0.68 s per frame
+under either cap (118 s and 112 s for the 150 frames, keypoints and export excluded), so a
+60-second clip at 30 fps takes about 20 minutes. A cap emulates a smaller card's memory,
+not its speed.
 
 The released checkpoint does not carry `hand_pose_comps_ori` for the two heads: the model
 sets both when it is built, as copies of a fixed identity matrix, and reads them nowhere.
@@ -90,10 +93,9 @@ The app's checkpoint check allows exactly those two keys to be missing.
 - ❌ The stand-ins are tied to the pinned commit. Moving to a newer commit means checking
   them again.
 - ❌ The fetched code assumes CUDA, so a solve server needs a CUDA GPU.
-- ❌ About one to one and a half seconds per frame at batch size 1 with the released weights,
-  on the development card while it was shared with another program. Solve time is to be
-  measured on an idle card and on 8 GB and 12 GB cards. Batching is possible and is left
-  until those measurements exist.
+- ❌ About 0.7 s per frame at batch size 1 on the idle 16 GB development card, so about
+  20 minutes for a 60-second clip. Slower cards are to be measured. Batching is possible
+  and is left until those measurements exist.
 
 ## Alternatives considered
 
