@@ -1,8 +1,8 @@
 # ADR-0005: How SAM 3D Body is obtained and run
 
 **Date:** 2026-12-08
-**Status:** Accepted for the integration method. The memory figures are provisional until
-they are measured with the released weights.
+**Status:** Accepted. The memory figures were measured with the released weights on
+2026-12-09 (below); solve time on idle 8 GB and 12 GB cards is still to be measured.
 **Deciders:** Project owner
 
 ## Context
@@ -29,6 +29,22 @@ The rule fixed beforehand was 6.5 GB or less. Some decoder settings had to be as
 because the release configuration is in the gated repository. With a deliberately
 oversized decoder the peak was still 4.6 GB at fp16. In 14 measured runs with network
 access blocked, the inference path made no network attempt.
+
+Measured with the released ViT-H checkpoint on a 16 GB card, capped to emulate smaller
+ones, solving a 150-frame 1080p clip with body and hands at the release configuration's
+precision (bf16):
+
+| Cap | PyTorch peak reserved | Whole-card peak, other programs included | Completed |
+|---|---|---|---|
+| 7.0 GB (8 GB card) | 3.15 GiB | 4.43 GiB (1.21 GiB in use before the solve) | Yes |
+| 11.0 GB (12 GB card) | 3.15 GiB | 4.43 GiB (1.21 GiB in use before the solve) | Yes |
+
+Peak memory does not depend on the cap. Time per frame was 1.0 to 1.4 s, on a card shared
+with another program's GPU work, so it is not an idle figure.
+
+The released checkpoint does not carry `hand_pose_comps_ori` for the two heads: the model
+sets both when it is built, as copies of a fixed identity matrix, and reads them nowhere.
+The app's checkpoint check allows exactly those two keys to be missing.
 
 ## Decision
 
@@ -67,15 +83,17 @@ access blocked, the inference path made no network attempt.
 
 - ✅ No custom-licensed code or weights in the repository, and no AGPL, GPL or
   non-commercial dependency added.
-- ✅ The solve fits an 8 GB card with room to spare, on the evidence so far.
+- ✅ The solve fits an 8 GB card with room to spare: 4.43 GiB at peak with the released
+  weights, other programs' 1.21 GiB included. To be confirmed on a real 8 GB card.
 - ❌ A new user cannot solve until Meta approves their access request, which can take
   days. This is outside the app's control and is stated on the licence screen.
 - ❌ The stand-ins are tied to the pinned commit. Moving to a newer commit means checking
   them again.
 - ❌ The fetched code assumes CUDA, so a solve server needs a CUDA GPU.
-- ❌ About one second per frame at batch size 1 on the development card while it was
-  shared with another program. Solve time is to be measured on an idle card and on 8 GB
-  and 12 GB cards. Batching is possible and is left until those measurements exist.
+- ❌ About one to one and a half seconds per frame at batch size 1 with the released weights,
+  on the development card while it was shared with another program. Solve time is to be
+  measured on an idle card and on 8 GB and 12 GB cards. Batching is possible and is left
+  until those measurements exist.
 
 ## Alternatives considered
 
