@@ -1,3 +1,6 @@
+import json
+from dataclasses import asdict
+
 import numpy as np
 import pytest
 from mhr_motion import _subtree, about, zero_pose
@@ -196,7 +199,7 @@ def test_the_synthetic_walk_covers_the_floor_in_two_directions():
 def test_a_tilted_camera_is_levelled_from_the_floor(tilt):
     rotations, positions, planted = _walk()
     _, (_, placed, levelling) = _seen(rotations, positions, tilt)
-    assert levelling.applied and levelling.reason is None
+    assert levelling.applied and levelling.reason is None and levelling.corrected == [True, True]
     assert levelling.tilt_degrees == pytest.approx(_degrees(tilt.apply(UP), UP), abs=1.0)
     stance = placed[:, BALLS][planted]
     assert _degrees(_normal(stance), UP) < 1.0
@@ -207,7 +210,7 @@ def test_a_tilted_camera_is_levelled_from_the_floor(tilt):
 def test_an_untilted_camera_is_left_as_it_was():
     rotations, positions, _ = _walk()
     states, (placed_rotations, placed, levelling) = _seen(rotations, positions)
-    assert levelling.applied and levelling.tilt_degrees < 0.1
+    assert levelling.applied and levelling.corrected == [True, True] and levelling.tilt_degrees < 0.1
     np.testing.assert_allclose(placed_rotations, states[..., 3:7], atol=1e-7)
     np.testing.assert_allclose(placed, _unlevelled(states), atol=1e-6)
 
@@ -229,26 +232,72 @@ def test_a_jump_held_off_the_floor_and_noisy_joints_do_not_tilt_the_fit():
     noisy = positions + np.random.default_rng(5).normal(0.0, 1.0 / np.sqrt(3.0), positions.shape)  # 1 cm RMS
     noisy[:, WORLD_JOINT] = 0.0
     seen, (_, placed, levelling) = _seen(rotations, noisy, PITCH_AND_ROLL)
-    contacts = _contacts(seen[..., :3], FRAME_RATE)
+    contacts, _ = _contacts(seen[..., :3], FRAME_RATE)
     assert _degrees(_normal(contacts), PITCH_AND_ROLL.apply(UP)) > 1.0  # the held feet are contacts and would tilt a plain fit
-    assert levelling.applied
+    assert levelling.applied and levelling.corrected == [True, True]
     assert levelling.tilt_degrees == pytest.approx(_degrees(PITCH_AND_ROLL.apply(UP), UP), abs=1.0)
     assert _degrees(_normal(placed[:, BALLS][planted]), UP) < 1.0
 
 
-@pytest.mark.parametrize("motion", [
-    dict(steps=0, track=None),  # standing in one spot, feet apart
-    dict(steps=8, weave=0.0, track=10.0),  # walking a straight line, feet close together
-], ids=["standing_still", "straight_narrow_track"])
-def test_contacts_too_narrow_to_fit_the_floor_leave_the_world_as_it_was(motion):
-    rotations, positions, _ = _walk(**motion)
-    noisy = positions + np.random.default_rng(3).normal(0.0, 0.3, positions.shape)
+def _noisy(positions, spread: float, seed: int):
+    noisy = positions + np.random.default_rng(seed).normal(0.0, spread, positions.shape)
     noisy[:, WORLD_JOINT] = 0.0
-    states, (placed_rotations, placed, levelling) = _seen(rotations, noisy, PITCH_AND_ROLL)
-    assert levelling.contacts >= 30
-    assert (levelling.applied, levelling.tilt_degrees, levelling.reason) == (False, 0.0, "contacts_too_narrow")
+    return noisy
+
+
+def _slope(points, direction) -> float:
+    """The least-squares slope in degrees of `points` (N, 3) along the horizontal unit `direction` (x, z)."""
+    horizontal = points[:, [0, 2]]
+    design = np.column_stack([horizontal @ direction, horizontal @ [-direction[1], direction[0]], np.ones(len(points))])
+    return float(np.degrees(np.arctan(np.linalg.lstsq(design, points[:, 1], rcond=None)[0][0])))
+
+
+def _left_as_it_was(states, placed_rotations, placed):
     np.testing.assert_array_equal(placed_rotations, states[..., 3:7])
     np.testing.assert_allclose(placed, _unlevelled(states), atol=1e-9)
+
+
+def test_standing_in_one_spot_leaves_the_world_as_it_was():
+    rotations, positions, _ = _walk(steps=0)
+    states, (placed_rotations, placed, levelling) = _seen(rotations, _noisy(positions, 0.3, 3), PITCH_AND_ROLL)
+    assert levelling.contacts >= 30 and levelling.stretches == 2  # each foot planted throughout
+    assert (levelling.applied, levelling.tilt_degrees, levelling.reason) == (False, 0.0, "too_few_stretches")
+    _left_as_it_was(states, placed_rotations, placed)
+
+
+def test_a_straight_narrow_track_is_levelled_along_the_walk_only():
+    rotations, positions, planted = _walk(steps=8, weave=0.0, track=5.0)
+    states, (_, placed, levelling) = _seen(rotations, _noisy(positions, 1.0, 3), PITCH_AND_ROLL)
+    assert levelling.corrected == [True, False] and levelling.reason == "floor_too_uncertain"
+    assert levelling.applied and levelling.tilt_degrees > 5.0
+    walk, side = np.array([0.0, 1.0]), np.array([1.0, 0.0])  # the performer walks along z, the feet side by side in x
+    stance = placed[:, BALLS][planted]
+    assert abs(_slope(stance, walk)) < 1.0
+    camera_stance = _unlevelled(states)[:, BALLS][planted]
+    assert _slope(stance, side) == pytest.approx(_slope(camera_stance, side), abs=0.2)  # across: as the camera gave it
+
+
+def test_a_few_stretches_that_disagree_about_the_floor_leave_the_world_as_it_was():
+    rotations, positions, planted = _walk(steps=2)
+    _, (_, _, sound) = _seen(rotations, positions, PITCH_AND_ROLL)
+    assert sound.corrected == [True, True]  # the same steps on a true floor are levelled
+    for side, name in enumerate(("l_foot", "r_foot")):  # each foot's planted stretches 1.5 cm high, then low, ...
+        stretch = np.cumsum(np.diff(planted[:, side].astype(int), prepend=0) == 1) - 1
+        positions[:, _subtree(skeleton().index(name)), 1] += np.where(stretch % 2 == 0, 1.5, -1.5)[:, None]
+    states, (placed_rotations, placed, levelling) = _seen(rotations, positions, PITCH_AND_ROLL)
+    assert levelling.stretches >= 4
+    assert min(levelling.error_degrees) >= 1.5
+    assert (levelling.applied, levelling.corrected, levelling.reason) == (False, [False, False], "floor_too_uncertain")
+    _left_as_it_was(states, placed_rotations, placed)
+
+
+@pytest.mark.parametrize("motion", [dict(), dict(steps=0), dict(steps=8, weave=0.0, track=5.0)],
+                         ids=["levelled", "too_few_stretches", "one_direction"])
+def test_the_levelling_record_is_plain_json(motion):
+    rotations, positions, _ = _walk(**motion)
+    _, (_, _, levelling) = _seen(rotations, _noisy(positions, 1.0, 3), PITCH_AND_ROLL)
+    record = json.loads(json.dumps(asdict(levelling), allow_nan=False))
+    assert record == asdict(levelling)
 
 
 @pytest.mark.parametrize("frames", [60, 5], ids=["moving_feet", "shorter_than_the_contact_window"])

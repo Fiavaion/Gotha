@@ -2,7 +2,8 @@
 
 MHR's frame (right-handed, +Y up, +Z forward) is the app's world frame (docs/adr/0003). The estimator's
 camera frame is that frame with y and z negated. With one camera the camera's up is not the world's up, so
-the world is levelled from the floor the feet stand on, when the feet cover enough of it to fit it.
+the world is levelled from the floor the feet stand on, in each horizontal direction whose slope the planted feet
+pin down.
 """
 
 from __future__ import annotations
@@ -33,19 +34,26 @@ FLOOR_TOLERANCE = 2.0  # cm: a planted ball's distance from the floor stays with
 FLOOR_ROUNDS = 256  # random three-point floors tried; with most contacts on the floor, one of them is all but sure to be
 FLOOR_SEED = 0  # fixed, so a take always levels the same way
 MIN_CONTACTS = 30  # one planted foot for a second at 30 fps; fewer, and one bad stretch can carry the fit
-# cm, along and across the contacts' longest direction: a 1 cm height error from one end to the other tilts the
-# fit by under 1° along and under 2° across
-MIN_FLOOR_SPAN = (60.0, 30.0)
+# planted stretches on the floor: a stretch's frames share its errors, so the slope error is measured between
+# stretches, and leaving one out at a time needs more of them than the three parameters of the floor
+MIN_STRETCHES = 4
+MAX_SLOPE_ERROR = 1.5  # degrees: a direction's slope is corrected only when known to within this; a guess would add tilt
 
 
 @dataclass(frozen=True)
 class Levelling:
     """What `place_in_world` did to level the world, for the solve record."""
 
-    applied: bool
+    applied: bool  # either direction corrected
     tilt_degrees: float  # the tilt corrected, 0 when not applied
     contacts: int  # ball positions found planted, on the floor or not
-    reason: str | None  # why not applied: "too_few_contacts" (on one plane) or "contacts_too_narrow"
+    stretches: int  # runs of frames with one ball planted, among the contacts on the floor; 0 when too few contacts
+    slope_degrees: list[float] | None  # the floor's slope along and across the contacts' longest direction
+    error_degrees: list[float] | None  # each slope's standard error, from leaving out one stretch at a time
+    corrected: list[bool]  # which of the two directions were levelled
+    # why a direction was not levelled: "too_few_contacts" (on one plane), "too_few_stretches", or
+    # "floor_too_uncertain" (its slope error is MAX_SLOPE_ERROR or more); None when both were
+    reason: str | None
 
 
 def skeleton_states(skeleton: Skeleton, shape: np.ndarray, model_params: np.ndarray) -> np.ndarray:
@@ -65,16 +73,20 @@ def _stand(positions: np.ndarray, height: float) -> np.ndarray:
     return positions
 
 
-def _contacts(positions: np.ndarray, frame_rate: float) -> np.ndarray:
+def _contacts(positions: np.ndarray, frame_rate: float) -> tuple[np.ndarray, np.ndarray]:
     """The ball-of-foot positions (N, 3) of frames where that ball is planted: it moves slower than
-    CONTACT_SPEED across a CONTACT_WINDOW centred on the frame."""
+    CONTACT_SPEED across a CONTACT_WINDOW centred on the frame; and each one's stretch (N,), a number shared by
+    a run of consecutive frames in which that ball stays planted."""
     balls = positions[:, [mhr_skeleton().index(name) for name in CONTACT_JOINTS]]
     half = max(1, round(CONTACT_WINDOW * frame_rate / 2))
     count = len(balls)
     if count <= 2 * half:  # a take shorter than the window has no speed to measure
-        return np.empty((0, 3))
+        return np.empty((0, 3)), np.empty(0, dtype=int)
     speed = np.linalg.norm(balls[2 * half:] - balls[:count - 2 * half], axis=-1) * frame_rate / (2 * half)
-    return balls[half:count - half][speed < CONTACT_SPEED]
+    planted = speed < CONTACT_SPEED
+    starts = planted & ~np.vstack([np.zeros((1, len(CONTACT_JOINTS)), dtype=bool), planted[:-1]])
+    stretches = np.cumsum(starts.T).reshape(planted.T.shape).T  # numbered one ball after the other
+    return balls[half:count - half][planted], stretches[planted]
 
 
 def _plane(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -84,7 +96,7 @@ def _plane(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _floor(contacts: np.ndarray) -> np.ndarray:
-    """The contacts on the floor: the most that lie within FLOOR_TOLERANCE of a plane through three of them
+    """Which contacts are on the floor (N,): the most that lie within FLOOR_TOLERANCE of a plane through three of them
     (RANSAC), then those within it of the least-squares plane through that set, so a jump, a foot held off
     the floor or a stretch of bad estimates does not tilt the fit."""
     triples = contacts[np.random.default_rng(FLOOR_SEED).integers(len(contacts), size=(FLOOR_ROUNDS, 3))]
@@ -94,25 +106,51 @@ def _floor(contacts: np.ndarray) -> np.ndarray:
         distances = np.abs(contacts @ normals.T - np.sum(triples[:, 0] * normals, axis=1))  # (N, rounds)
     best = distances[:, np.argmax((distances < FLOOR_TOLERANCE).sum(axis=0))] < FLOOR_TOLERANCE
     if best.sum() < MIN_CONTACTS:
-        return contacts[best]
+        return best
     centre, axes = _plane(contacts[best])
-    return contacts[np.abs((contacts - centre) @ axes[2]) < FLOOR_TOLERANCE]
+    return np.abs((contacts - centre) @ axes[2]) < FLOOR_TOLERANCE
+
+
+def _slopes(heights: np.ndarray, coordinates: np.ndarray) -> np.ndarray:
+    """The least-squares slopes (2,) of `heights` (N,) over horizontal `coordinates` (N, 2)."""
+    design = np.column_stack([coordinates, np.ones(len(coordinates))])
+    return np.linalg.lstsq(design, heights, rcond=None)[0][:2]
 
 
 def _level(positions: np.ndarray, frame_rate: float) -> tuple[Rotation | None, Levelling]:
-    """The smallest rotation that turns the floor under the feet level, its axis horizontal so it adds no turn
-    about the vertical; None when too few contacts lie on one plane, or they cover too narrow a patch of it."""
-    contacts = _contacts(positions, frame_rate)
-    floor = _floor(contacts) if len(contacts) >= MIN_CONTACTS else contacts
+    """The smallest rotation that levels the floor under the feet in each horizontal direction whose slope the
+    planted stretches pin down to within MAX_SLOPE_ERROR, its axis horizontal so it adds no turn about the
+    vertical; None when no direction is pinned down.
+
+    The floor's height is fitted over the contacts' horizontal principal directions, the long one first; each
+    slope's error is the leave-one-stretch-out jackknife's, since a stretch's frames share their errors."""
+    contacts, stretches = _contacts(positions, frame_rate)
+    on_floor = _floor(contacts) if len(contacts) >= MIN_CONTACTS else np.ones(len(contacts), dtype=bool)
+    floor, stretches = contacts[on_floor], stretches[on_floor]
     if len(floor) < MIN_CONTACTS:
-        return None, Levelling(False, 0.0, len(contacts), "too_few_contacts")
-    centre, axes = _plane(floor)
-    spans = np.ptp((floor - centre) @ axes[:2].T, axis=0)
-    if spans[0] < MIN_FLOOR_SPAN[0] or spans[1] < MIN_FLOOR_SPAN[1]:
-        return None, Levelling(False, 0.0, len(contacts), "contacts_too_narrow")
-    normal = axes[2] if axes[2] @ UP > 0 else -axes[2]
-    tilt = float(np.degrees(np.arccos(min(1.0, normal @ UP))))
-    return Rotation.align_vectors([UP], [normal])[0], Levelling(True, tilt, len(contacts), None)
+        return None, Levelling(False, 0.0, len(contacts), 0, None, None, [False, False], "too_few_contacts")
+    groups = np.unique(stretches)
+    if len(groups) < MIN_STRETCHES:
+        return None, Levelling(False, 0.0, len(contacts), len(groups), None, None, [False, False], "too_few_stretches")
+    horizontal = floor[:, [0, 2]] - floor[:, [0, 2]].mean(axis=0)
+    axes = np.linalg.svd(horizontal, full_matrices=False)[2]  # (along, across) rows, in world (x, z)
+    coordinates = horizontal @ axes.T
+    slopes = _slopes(floor[:, 1], coordinates)
+    left_out = np.array([_slopes(floor[stretches != g, 1], coordinates[stretches != g]) for g in groups])
+    count = len(groups)
+    errors = np.sqrt((count - 1) / count * ((left_out - left_out.mean(axis=0)) ** 2).sum(axis=0))
+    slope_degrees = np.degrees(np.arctan(slopes))
+    error_degrees = np.degrees(np.arctan(errors))
+    corrected = error_degrees < MAX_SLOPE_ERROR
+    kept = np.where(corrected, slopes, 0.0)
+    downhill = -kept @ axes  # world (x, z)
+    normal = np.array([downhill[0], 1.0, downhill[1]])
+    normal /= np.linalg.norm(normal)
+    tilt = float(np.degrees(np.arccos(min(1.0, normal @ UP))))  # 0 when no direction is corrected
+    levelling = Levelling(
+        bool(corrected.any()), tilt, len(contacts), count, slope_degrees.tolist(), error_degrees.tolist(),
+        corrected.tolist(), None if corrected.all() else "floor_too_uncertain")
+    return (Rotation.align_vectors([UP], [normal])[0] if corrected.any() else None), levelling
 
 
 def place_in_world(

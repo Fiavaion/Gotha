@@ -109,7 +109,9 @@ def test_the_solve_writes_the_arrays_and_the_record(take, store):
     assert record["models"]["mhr-lod1-torchscript"]["mhr_model.pt"] == store.sha256("mhr-lod1-torchscript", "mhr_model.pt")
     assert record["settings"] == {"cutoff_hz": 6.0, "precision": "fp32", "hands": True, "shape_score_threshold": 0.5}
     # the fake performer drifts sideways every frame, so no foot is ever planted
-    assert record["levelling"] == {"applied": False, "tilt_degrees": 0.0, "contacts": 0, "reason": "too_few_contacts"}
+    assert record["levelling"] == {
+        "applied": False, "tilt_degrees": 0.0, "contacts": 0, "stretches": 0, "slope_degrees": None,
+        "error_degrees": None, "corrected": [False, False], "reason": "too_few_contacts"}
     metrics = record["metrics"]
     assert metrics["frame_count"] == FRAMES and metrics["frames_solved"] == FRAMES - len(MISSING)
     assert metrics["elapsed_seconds"] > 0 and metrics["seconds_per_frame"] > 0
