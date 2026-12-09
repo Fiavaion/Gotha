@@ -33,6 +33,9 @@ _PRECISION = {torch.float32: "fp32", torch.float16: "fp16", torch.bfloat16: "bf1
 # and are unused in inference; the fetched loader skips them too. Every other model key must be in it.
 _FROM_MHR_FILE = ("head_pose.mhr.", "head_pose_hand.mhr.")
 _COUNTER = "num_batches_tracked"
+# Set when the model is built, as a copy of the head's fixed identity hand_pose_comps, and read nowhere: the
+# released checkpoint does not carry them.
+_BUILT_BY_MODEL = frozenset({"head_pose.hand_pose_comps_ori", "head_pose_hand.hand_pose_comps_ori"})
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,8 @@ def check_checkpoint(model_keys: Iterable[str], checkpoint_keys: Iterable[str]) 
     weights the model has no place for."""
     model_keys, checkpoint_keys = set(model_keys), set(checkpoint_keys)
     missing = sorted(
-        key for key in model_keys - checkpoint_keys if not key.startswith(_FROM_MHR_FILE) and not key.endswith(_COUNTER)
+        key for key in model_keys - checkpoint_keys - _BUILT_BY_MODEL
+        if not key.startswith(_FROM_MHR_FILE) and not key.endswith(_COUNTER)
     )
     unexpected = sorted(checkpoint_keys - model_keys)
     if missing or unexpected:

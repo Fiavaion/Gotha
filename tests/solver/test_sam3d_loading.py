@@ -9,13 +9,18 @@ from gotha.solver.sam3d import check_checkpoint, import_verified
 
 MODEL = [
     "backbone.w", "decoder.w", "head_pose.mhr.character_torch.mesh.faces", "head_pose_hand.mhr.blend_shape.base_shape",
-    "backbone.norm.num_batches_tracked",
+    "backbone.norm.num_batches_tracked", "head_pose.hand_pose_comps_ori", "head_pose_hand.hand_pose_comps_ori",
 ]
 
 
-def test_a_checkpoint_without_only_the_mhr_buffers_and_step_counters_loads():
+def test_a_checkpoint_without_only_the_mhr_buffers_step_counters_and_built_copies_loads():
     check_checkpoint(MODEL, ["backbone.w", "decoder.w"])
     check_checkpoint(MODEL, MODEL)
+
+
+def test_only_the_two_built_hand_copies_may_be_missing():
+    with pytest.raises(GothaError):
+        check_checkpoint([*MODEL, "head_pose.hand_pose_comps"], ["backbone.w", "decoder.w"])
 
 
 @pytest.mark.parametrize("checkpoint", [
