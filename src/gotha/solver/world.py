@@ -48,7 +48,8 @@ class Levelling:
     tilt_degrees: float  # the tilt corrected, 0 when not applied
     contacts: int  # ball positions found planted, on the floor or not
     stretches: int  # runs of frames with one ball planted, among the contacts on the floor; 0 when too few contacts
-    slope_degrees: list[float] | None  # the floor's slope along and across the contacts' longest direction
+    directions: list[list[float]] | None  # along, across: the contacts' longest horizontal direction and its normal (x, z)
+    slope_degrees: list[float] | None  # the floor's rise along each direction
     error_degrees: list[float] | None  # each slope's standard error, from leaving out one stretch at a time
     corrected: list[bool]  # which of the two directions were levelled
     # why a direction was not levelled: "too_few_contacts" (on one plane), "too_few_stretches", or
@@ -128,10 +129,10 @@ def _level(positions: np.ndarray, frame_rate: float) -> tuple[Rotation | None, L
     on_floor = _floor(contacts) if len(contacts) >= MIN_CONTACTS else np.ones(len(contacts), dtype=bool)
     floor, stretches = contacts[on_floor], stretches[on_floor]
     if len(floor) < MIN_CONTACTS:
-        return None, Levelling(False, 0.0, len(contacts), 0, None, None, [False, False], "too_few_contacts")
+        return None, Levelling(False, 0.0, len(contacts), 0, None, None, None, [False, False], "too_few_contacts")
     groups = np.unique(stretches)
     if len(groups) < MIN_STRETCHES:
-        return None, Levelling(False, 0.0, len(contacts), len(groups), None, None, [False, False], "too_few_stretches")
+        return None, Levelling(False, 0.0, len(contacts), len(groups), None, None, None, [False, False], "too_few_stretches")
     horizontal = floor[:, [0, 2]] - floor[:, [0, 2]].mean(axis=0)
     axes = np.linalg.svd(horizontal, full_matrices=False)[2]  # (along, across) rows, in world (x, z)
     coordinates = horizontal @ axes.T
@@ -148,7 +149,7 @@ def _level(positions: np.ndarray, frame_rate: float) -> tuple[Rotation | None, L
     normal /= np.linalg.norm(normal)
     tilt = float(np.degrees(np.arccos(min(1.0, normal @ UP))))  # 0 when no direction is corrected
     levelling = Levelling(
-        bool(corrected.any()), tilt, len(contacts), count, slope_degrees.tolist(), error_degrees.tolist(),
+        bool(corrected.any()), tilt, len(contacts), count, axes.tolist(), slope_degrees.tolist(), error_degrees.tolist(),
         corrected.tolist(), None if corrected.all() else "floor_too_uncertain")
     return (Rotation.align_vectors([UP], [normal])[0] if corrected.any() else None), levelling
 

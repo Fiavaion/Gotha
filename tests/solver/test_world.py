@@ -271,6 +271,7 @@ def test_a_straight_narrow_track_is_levelled_along_the_walk_only():
     assert levelling.corrected == [True, False] and levelling.reason == "floor_too_uncertain"
     assert levelling.applied and levelling.tilt_degrees > 5.0
     walk, side = np.array([0.0, 1.0]), np.array([1.0, 0.0])  # the performer walks along z, the feet side by side in x
+    assert abs(np.array(levelling.directions[0]) @ walk) > 0.99  # the record names the walk as the along direction
     stance = placed[:, BALLS][planted]
     assert abs(_slope(stance, walk)) < 1.0
     camera_stance = _unlevelled(states)[:, BALLS][planted]
