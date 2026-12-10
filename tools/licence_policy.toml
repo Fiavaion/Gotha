@@ -36,44 +36,56 @@ denied = [
 
 # Reviewed licences of locked packages that not every target and Python installs at the same version,
 # so not every checking machine has their metadata. Keyed by normalised distribution name (lower case,
-# runs of - _ . become -). `licence` was read from `url` and is checked by the rules above; installed
-# metadata of the locked version is checked as well where it is present.
+# runs of - _ . become -). `licence` was read from `url` for `version` and is checked by the rules above;
+# installed metadata of the locked version is checked as well where it is present. An entry holds only for
+# its `version` (a list when the lock has several): a package locked at another version fails until its
+# licence is read again and the entry updated. Where `url` names no version, `version` is what uv.lock locked
+# when the page was read.
 [licences]
 
 [licences.cuda-bindings]
 licence = "Apache-2.0"
+version = "13.5.1"
 url = "https://pypi.org/project/cuda-bindings/13.5.1/"
 
 [licences.cuda-pathfinder]
 licence = "Apache-2.0"
+version = "1.9.1"
 url = "https://pypi.org/project/cuda-pathfinder/1.9.1/"
 
 [licences.networkx]
 licence = "BSD-3-Clause"
+version = ["3.6.1", "3.7"]
 url = "https://github.com/networkx/networkx/blob/main/LICENSE.txt"
 
 [licences.numpy]
 licence = "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+version = ["2.4.6", "2.5.5"]
 url = "https://github.com/numpy/numpy/blob/main/LICENSE.txt"
 
 [licences.nvidia-nvtx]
 licence = "Apache-2.0"
+version = "13.0.85"
 url = "https://pypi.org/project/nvidia-nvtx/13.0.85/"
 
 [licences.pyside6-essentials]
 licence = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+version = "6.12.1"
 url = "https://pypi.org/project/PySide6-Essentials/6.12.1/"
 
 [licences.scipy]
 licence = "BSD-3-Clause"
+version = ["1.17.1", "1.18.1"]
 url = "https://github.com/scipy/scipy/blob/main/LICENSE.txt"
 
 [licences.shiboken6]
 licence = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+version = "6.12.1"
 url = "https://pypi.org/project/shiboken6/6.12.1/"
 
 [licences.triton]
 licence = "MIT"
+version = "3.8.0"
 url = "https://pypi.org/project/triton/3.8.0/"
 
 # Per-package exceptions: licences that are not on the allow list but were reviewed and accepted, keyed

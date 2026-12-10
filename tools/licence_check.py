@@ -267,6 +267,9 @@ def locked_package_problem(name: str, version: str, everywhere: bool, policy: di
         return check_package(name, None, policy)
     dist = _installed(name, version)
     if reviewed := policy.get("licences", {}).get(normalise(name)):
+        if version not in _reviewed_versions(reviewed):
+            return (f"{name}: locked at {version}, but its licence was reviewed for {' and '.join(_reviewed_versions(reviewed))}: "
+                    "read the licence of the locked version again and update the policy's [licences] entry")
         problems = [check_package(name, reviewed["licence"], policy)]
         if dist is not None:
             problems.append(check_package(name, distribution_licence(dist), policy))
@@ -278,13 +281,23 @@ def locked_package_problem(name: str, version: str, everywhere: bool, policy: di
     return check_package(name, distribution_licence(dist), policy)
 
 
+def _reviewed_versions(entry: dict) -> list[str]:
+    """The version or versions a reviewed licence was read for; empty when the entry names none."""
+    versions = entry.get("version", [])
+    return [versions] if isinstance(versions, str) else versions
+
+
 def policy_problems(policy: dict) -> list[str]:
-    """Every reviewed licence and exception must name its licence and the https page it was read from."""
-    return [
-        f"policy [{table}.{name}] needs a licence and an https url"
-        for table in ("licences", "exceptions") for name, entry in policy.get(table, {}).items()
-        if not entry.get("licence") or urlsplit(entry.get("url", "")).scheme != "https"
-    ]
+    """Every reviewed licence and exception must name its licence and the https page it was read from,
+    and every reviewed licence also the version it was read for."""
+    problems = []
+    for table in ("licences", "exceptions"):
+        for name, entry in policy.get(table, {}).items():
+            if not entry.get("licence") or urlsplit(entry.get("url", "")).scheme != "https":
+                problems.append(f"policy [{table}.{name}] needs a licence and an https url")
+            if table == "licences" and not _reviewed_versions(entry):
+                problems.append(f"policy [{table}.{name}] needs the version its licence was read for")
+    return problems
 
 
 def run(manifest: Path = MANIFEST, policy_path: Path = POLICY, lock_path: Path = LOCK) -> tuple[list[str], list[str]]:

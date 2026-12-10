@@ -195,10 +195,12 @@ def test_a_linux_only_agpl_package_is_caught_on_windows(tmp_path, monkeypatch):
     reviewed = """
 [licences.server-only]
 licence = "AGPL-3.0-only"
+version = "1.0"
 url = "https://example.org/server-only/LICENSE"
 
 [licences.mystery]
 licence = "MIT"
+version = "2.0"
 url = "https://example.org/mystery/LICENSE"
 """
     summary, violations = _fixture_run(tmp_path, monkeypatch, reviewed)
@@ -208,7 +210,7 @@ url = "https://example.org/mystery/LICENSE"
 
 
 def test_a_package_with_no_licence_anywhere_fails(tmp_path, monkeypatch):
-    reviewed = '\n[licences.server-only]\nlicence = "MIT"\nurl = "https://example.org/server-only/LICENSE"\n'
+    reviewed = '\n[licences.server-only]\nlicence = "MIT"\nversion = "1.0"\nurl = "https://example.org/server-only/LICENSE"\n'
     _, violations = _fixture_run(tmp_path, monkeypatch, reviewed)
     assert violations == ["mystery: not the same on every target and Python, so the policy needs a reviewed [licences] "
                           "entry for it (2.0) [windows-x86_64]"]
@@ -219,12 +221,13 @@ def test_a_package_every_target_installs_is_read_from_installed_metadata(policy)
     assert licence_check.locked_package_problem("pytest", version, True, policy) is None
     assert "run uv sync" in licence_check.locked_package_problem("pytest", "0.0.1", True, policy)
     reviewed = copy.deepcopy(policy)
-    reviewed["licences"] = {"pytest": {"licence": "AGPL-3.0-only", "url": "https://example.org/"}}
+    reviewed["licences"] = {"pytest": {"licence": "AGPL-3.0-only", "version": version, "url": "https://example.org/"}}
     assert "is denied" in licence_check.locked_package_problem("pytest", version, True, reviewed)
 
 
 def test_a_reviewed_entry_needs_an_https_url(tmp_path, monkeypatch):
-    reviewed = '\n[licences.server-only]\nlicence = "MIT"\n\n[licences.mystery]\nlicence = "MIT"\nurl = "http://example.org/"\n'
+    reviewed = ('\n[licences.server-only]\nlicence = "MIT"\nversion = "1.0"\n\n'
+                '[licences.mystery]\nlicence = "MIT"\nversion = "2.0"\nurl = "http://example.org/"\n')
     _, violations = _fixture_run(tmp_path, monkeypatch, reviewed)
     assert violations == ["policy [licences.server-only] needs a licence and an https url",
                           "policy [licences.mystery] needs a licence and an https url"]
@@ -247,3 +250,19 @@ def test_real_lock_and_manifest_are_clean_for_every_target():
     assert violations == []
     assert [line.split(":")[0] for line in summary[:3]] == ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
     assert summary[3] == "5 models checked"
+
+
+def test_a_reviewed_licence_holds_only_for_its_version(policy):
+    reviewed = copy.deepcopy(policy)
+    reviewed["licences"] = {"somepkg": {"licence": "MIT", "version": "1.0", "url": "https://example.org/"}}
+    assert licence_check.locked_package_problem("somepkg", "1.0", False, reviewed) is None
+    assert licence_check.locked_package_problem("somepkg", "1.1", False, reviewed) == (
+        "somepkg: locked at 1.1, but its licence was reviewed for 1.0: "
+        "read the licence of the locked version again and update the policy's [licences] entry")
+    reviewed["licences"]["somepkg"]["version"] = ["1.0", "1.1"]
+    assert licence_check.locked_package_problem("somepkg", "1.1", False, reviewed) is None
+
+
+def test_a_reviewed_licence_without_a_version_is_a_policy_problem():
+    problems = licence_check.policy_problems({"licences": {"somepkg": {"licence": "MIT", "url": "https://example.org/"}}})
+    assert problems == ["policy [licences.somepkg] needs the version its licence was read for"]
