@@ -452,8 +452,8 @@
     </message>
     <message>
         <location filename="../ui/main_window.py" line="593"/>
-        <source>Solved {0} frames in {1} s. Peak graphics memory {2} GB.</source>
-        <translation>Réitíodh {0} fráma i {1} s. Uasmhéid cuimhne grafaicí: {2} GB.</translation>
+        <source>Solved {0} frames in {1} s. Peak graphics memory on the card, all programs included: {2} GB.</source>
+        <translation>Réitíodh {0} fráma i {1} s. Uasmhéid cuimhne grafaicí ar an gcárta, gach clár san áireamh: {2} GB.</translation>
     </message>
     <message>
         <location filename="../ui/main_window.py" line="620"/>

@@ -590,7 +590,7 @@ class MainWindow(QMainWindow):
             return ""
         if facts.memory_gb is None:
             return self.tr("Solved {0} frames in {1} s.").format(facts.frames, round(facts.seconds))
-        return self.tr("Solved {0} frames in {1} s. Peak graphics memory {2} GB.").format(
+        return self.tr("Solved {0} frames in {1} s. Peak graphics memory on the card, all programs included: {2} GB.").format(
             facts.frames, round(facts.seconds), f"{facts.memory_gb:.1f}"
         )
 

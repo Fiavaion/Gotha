@@ -48,13 +48,13 @@ def load_animation(take: Take) -> SkeletonAnimation:
 
 
 def load_facts(take: Take) -> SolveFacts:
-    """The frames solved, the time taken and the peak reserved graphics memory from the solve record."""
+    """The frames solved, the time taken and the peak graphics memory used on the whole card (other programs included, as the solver recorded it)."""
     path = take.solve_dir / BODY_RECORD
     try:
         metrics = json.loads(path.read_text(encoding="utf-8"))["metrics"]
-        reserved = metrics["max_memory_reserved"]
+        peak = metrics["device_memory_used_peak"]
         return SolveFacts(
-            int(metrics["frames_solved"]), float(metrics["elapsed_seconds"]), None if reserved is None else reserved / _GIB
+            int(metrics["frames_solved"]), float(metrics["elapsed_seconds"]), None if peak is None else peak / _GIB
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise GothaError("solve_invalid", f"{path} cannot be read: {error!r}") from error

@@ -112,7 +112,7 @@ def test_the_four_stages_run_in_order_and_each_result_appears(qtbot, window, det
     wait_for_stage(qtbot, window, "Reading the MetaHuman skeleton")
     assert "Unreal Engine" in window.status_label.text() and "half a minute" in window.status_label.text()
     assert has_skeleton(window) and export.calls == []
-    assert window.summary_label.text() == "Solved 50 frames in 187 s. Peak graphics memory 5.4 GB."
+    assert window.summary_label.text() == "Solved 50 frames in 187 s. Peak graphics memory on the card, all programs included: 5.4 GB."
     skeleton.release.set()
     idle(qtbot, window)
     exported = library / "cfr" / "export" / "cfr.fbx"
@@ -201,11 +201,11 @@ def test_a_solve_that_was_cut_short_is_not_a_solve(window, solved_take):
 
 
 def test_the_solve_summary_comes_from_the_record(window, solved_take):
-    record = {"metrics": {"frames_solved": 1234, "elapsed_seconds": 59.6, "max_memory_reserved": 8 * 1024**3 + 512 * 1024**2}}
+    record = {"metrics": {"frames_solved": 1234, "elapsed_seconds": 59.6, "device_memory_used_peak": 8 * 1024**3 + 512 * 1024**2}}
     (solved_take.solve_dir / "body.json").write_text(json.dumps(record), encoding="utf-8")
     window.open_take(solved_take.folder)
-    assert window.summary_label.text() == "Solved 1234 frames in 60 s. Peak graphics memory 8.5 GB."
-    record["metrics"]["max_memory_reserved"] = None
+    assert window.summary_label.text() == "Solved 1234 frames in 60 s. Peak graphics memory on the card, all programs included: 8.5 GB."
+    record["metrics"]["device_memory_used_peak"] = None
     (solved_take.solve_dir / "body.json").write_text(json.dumps(record), encoding="utf-8")
     window.open_take(solved_take.folder)
     assert window.summary_label.text() == "Solved 1234 frames in 60 s."
@@ -330,7 +330,7 @@ def test_the_new_actions_and_status_follow_a_language_switch(qapp, qtbot, window
     assert window.solve_action.text() == "&Réitigh"
     assert window.export_action.text() == "&Easpórtáil FBX"
     assert window.open_export_action.text() == "&Oscail an fillteán easpórtála"
-    assert window.summary_label.text() == "Réitíodh 50 fráma i 187 s. Uasmhéid cuimhne grafaicí: 5.4 GB."
+    assert window.summary_label.text() == "Réitíodh 50 fráma i 187 s. Uasmhéid cuimhne grafaicí ar an gcárta, gach clár san áireamh: 5.4 GB."
     assert window.status_label.text() == f"Easpórtáilte: {library / 'cfr' / 'export' / 'cfr.fbx'}"
     assert window.summary_label.accessibleName() == "Achoimre ar an réiteach"
 

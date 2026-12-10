@@ -240,7 +240,7 @@ class FakeSolve:
         np.savez(take.solve_dir / "body.npz", joint_positions=positions)
         record = {"metrics": {
             "frame_count": count, "frames_solved": count, "elapsed_seconds": 187.4,
-            "max_memory_allocated": 5_000_000_000, "max_memory_reserved": 5_800_000_000,
+            "max_memory_allocated": 5_000_000_000, "max_memory_reserved": 5_800_000_000, "device_memory_used_peak": 5_800_000_000,
         }}
         (take.solve_dir / "body.json").write_text(json.dumps(record), encoding="utf-8")
         progress(1.0)
