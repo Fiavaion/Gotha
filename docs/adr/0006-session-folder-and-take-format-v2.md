@@ -21,7 +21,8 @@ it can be re-solved without the session around it.
 ## Decision
 
 **Session folder.** A session is a folder holding `session.json` (format version, name,
-created, camera list with device names and lens notes), `calibration.json` (the session's
+created, camera list with device names and lens notes, and for each camera the app
+records itself its latency in seconds, measured once per session), `calibration.json` (the session's
 calibration, once made), `calibration/` (the board recordings it was made from) and
 `takes/<take>/`.
 
@@ -46,7 +47,9 @@ facing set from the board on the floor.
 to that camera's frame time to get reference time), the method (`audio`, `flash`,
 `motion`, `manual`, or `recorded` for cameras the app recorded on one clock), a
 confidence, and any manual nudge kept apart from the measured offset so it can be undone.
-Frame time of frame N of a camera is N divided by its own rate.
+Frame time of frame N of a camera is N divided by its own rate. Files recorded on the
+camera (SD cards, phone takes) are synced per take, since each starts at its own moment;
+cameras the app records take their offset from the session's measured latency.
 
 **Migration.** A v1 take opens as v2 with its single camera carrying the take's rate,
 and is written back as v2 on the next save. A reader still refuses any version it does
