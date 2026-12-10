@@ -1,7 +1,7 @@
 # ADR-0006: Session folder and take format v2 for several cameras
 
 **Date:** 2026-12-10
-**Status:** Proposed. Not built until M0 is signed off.
+**Status:** Accepted 2026-12-10. Built in M1, after M0 is signed off.
 **Deciders:** Project owner
 
 ## Context
